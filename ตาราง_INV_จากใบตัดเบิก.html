@@ -1,0 +1,1502 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>SlipSplit · ตาราง INV จากใบตัดเบิก</title>
+    <meta
+      name="claude:search"
+      content="เครื่องมือแยกใบตัดเบิกจากไฟล์ Excel เป็นตารางแยกตามเลข INV เรียงเลข INV น้อยไปมาก และเรียงสินค้าตามราคา อัปโหลดไฟล์ .xlsx แล้วดูรหัส ชื่อ ไซส์ ราคา จำนวนที่ตัดเบิก มีธีมสว่างและมืด หน้าตาเหมือนสลิปใบเสร็จ"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Fraunces:opsz,wght@9..144,600&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+      :root {
+        --bg: #e6e9f2;
+        --paper: #fff;
+        --ink: #151a33;
+        --mute: #5f667f;
+        --line: #d9ddea;
+        --accent: #2d49f0;
+        --on: #fff;
+        --l: 42%;
+        --chip: #f4f6fb;
+        color-scheme: light;
+        box-sizing: border-box;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --bg: #10131c;
+          --paper: #1b2030;
+          --ink: #e8ebf7;
+          --mute: #9aa2bd;
+          --line: #2b3250;
+          --accent: #93a4ff;
+          --on: #10131c;
+          --l: 70%;
+          --chip: #232a40;
+          color-scheme: dark;
+        }
+      }
+      :root[data-theme="dark"] {
+        --bg: #10131c;
+        --paper: #1b2030;
+        --ink: #e8ebf7;
+        --mute: #9aa2bd;
+        --line: #2b3250;
+        --accent: #93a4ff;
+        --on: #10131c;
+        --l: 70%;
+        --chip: #232a40;
+        color-scheme: dark;
+      }
+      html {
+        scroll-padding-top: env(safe-area-inset-top, 0px);
+        scroll-behavior: smooth;
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          400 15px/1.5 "IBM Plex Sans Thai",
+          system-ui,
+          sans-serif;
+      }
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 20px 16px 60px;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px 20px;
+        align-items: flex-end;
+        justify-content: space-between;
+        margin-bottom: 18px;
+      }
+      h1 {
+        margin: 0;
+        font:
+          600 28px/1.15 "Fraunces",
+          "IBM Plex Sans Thai",
+          serif;
+        letter-spacing: -0.01em;
+      }
+      .sub {
+        color: var(--mute);
+        font-size: 13px;
+        margin-top: 4px;
+      }
+      .tools {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      button,
+      .btn,
+      input[type="search"] {
+        font: inherit;
+        color: var(--ink);
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 8px 13px;
+        cursor: pointer;
+        min-height: 38px;
+      }
+      input[type="search"] {
+        cursor: text;
+        width: 190px;
+      }
+      .btn.pri {
+        background: var(--accent);
+        color: var(--on);
+        border-color: var(--accent);
+        font-weight: 600;
+      }
+      button:focus-visible,
+      .btn:focus-visible,
+      input:focus-visible,
+      a:focus-visible,
+      summary:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .stats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 22px;
+      }
+      .stat {
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 10px 16px;
+        min-width: 130px;
+      }
+      .stat b {
+        display: block;
+        font:
+          600 24px/1.2 "Fraunces",
+          "IBM Plex Sans Thai",
+          serif;
+        font-variant-numeric: tabular-nums;
+      }
+      .stat span {
+        color: var(--mute);
+        font-size: 12.5px;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: 150px 1fr;
+        gap: 26px;
+        align-items: start;
+      }
+      nav {
+        position: sticky;
+        top: calc(env(safe-area-inset-top, 0px) + 14px);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        max-height: calc(100vh - 40px);
+        overflow: auto;
+      }
+      nav a {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        text-decoration: none;
+        color: var(--ink);
+        background: var(--chip);
+        border-left: 5px solid hsl(var(--h) 70% var(--l));
+        border-radius: 8px;
+        padding: 6px 10px;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+      nav a small {
+        color: var(--mute);
+        font-weight: 400;
+      }
+      nav a:hover {
+        background: var(--paper);
+      }
+      .slips {
+        display: flex;
+        flex-direction: column;
+        gap: 30px;
+        min-width: 0;
+      }
+      .slip {
+        position: relative;
+        background: var(--paper);
+        border-radius: 6px 6px 14px 14px;
+        padding: 30px 20px 16px;
+        box-shadow:
+          0 1px 0 var(--line),
+          0 10px 24px -14px rgba(10, 15, 40, 0.35);
+        border-left: 7px solid hsl(var(--h) 70% var(--l));
+      }
+      .slip::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: -1px;
+        height: 10px;
+        background: radial-gradient(
+            circle at 9px 0,
+            var(--bg) 6px,
+            transparent 6.5px
+          )
+          0 0/18px 10px repeat-x;
+      }
+      .shead {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 6px 16px;
+        padding-bottom: 12px;
+        border-bottom: 2px dashed var(--line);
+        margin-bottom: 6px;
+      }
+      .num {
+        font:
+          600 40px/1 "Fraunces",
+          "IBM Plex Sans Thai",
+          serif;
+        color: hsl(var(--h) 70% var(--l));
+        font-variant-numeric: lining-nums;
+      }
+      .num i {
+        font:
+          500 13px "IBM Plex Sans Thai",
+          sans-serif;
+        font-style: normal;
+        color: var(--mute);
+        margin-right: 8px;
+      }
+      .tot {
+        color: var(--mute);
+        font-size: 14px;
+        font-variant-numeric: tabular-nums;
+      }
+      .tot b {
+        color: var(--ink);
+      }
+      .tw {
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+        min-width: 560px;
+      }
+      th {
+        font-weight: 500;
+        color: var(--mute);
+        font-size: 12.5px;
+        text-align: left;
+        padding: 8px 8px;
+      }
+      td {
+        padding: 8px;
+        border-top: 1px solid var(--line);
+        vertical-align: top;
+      }
+      .r {
+        text-align: right;
+      }
+      .code {
+        color: var(--mute);
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      .sz {
+        display: inline-block;
+        min-width: 34px;
+        text-align: center;
+        background: var(--chip);
+        border-radius: 6px;
+        padding: 1px 7px;
+        font-weight: 500;
+      }
+      .q {
+        display: inline-block;
+        min-width: 28px;
+        text-align: center;
+        border-radius: 99px;
+        padding: 1px 8px;
+        font-weight: 600;
+      }
+      .q.many {
+        background: var(--accent);
+        color: var(--on);
+      }
+      tfoot td {
+        border-top: 2px solid var(--ink);
+        font-weight: 600;
+      }
+      details {
+        background: var(--paper);
+        border: 1px dashed var(--line);
+        border-radius: 12px;
+        padding: 12px 16px;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      .empty {
+        text-align: center;
+        padding: 60px 20px;
+        color: var(--mute);
+        background: var(--paper);
+        border-radius: 14px;
+        border: 2px dashed var(--line);
+      }
+      .drop {
+        outline: 3px dashed var(--accent);
+        outline-offset: -10px;
+      }
+      @media (max-width: 820px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+        nav {
+          position: static;
+          flex-direction: row;
+          max-height: none;
+          overflow-x: auto;
+          padding-bottom: 4px;
+        }
+        nav a {
+          flex: 0 0 auto;
+        }
+        input[type="search"] {
+          width: 100%;
+        }
+        .tools {
+          width: 100%;
+        }
+      }
+      @media print {
+        .tools,
+        nav {
+          display: none;
+        }
+        body {
+          background: #fff;
+        }
+        .slip {
+          break-inside: avoid;
+          box-shadow: none;
+          border: 1px solid #ccc;
+        }
+        .layout {
+          display: block;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap" id="app">
+      <header>
+        <div>
+          <h1>SlipSplit</h1>
+          <div class="sub" id="meta"></div>
+        </div>
+        <div class="tools">
+          <input
+            type="search"
+            id="q"
+            placeholder="ค้นหารหัส / ชื่อสินค้า"
+            aria-label="ค้นหา"
+          />
+          <button
+            id="theme"
+            type="button"
+            aria-label="สลับธีมสว่าง/มืด"
+          ></button>
+          <label class="btn pri" tabindex="0" id="up"
+            >เลือกไฟล์ Excel<input
+              type="file"
+              id="file"
+              accept=".xlsx,.xls"
+              hidden
+          /></label>
+        </div>
+      </header>
+      <div class="stats" id="stats"></div>
+      <div class="layout">
+        <nav id="nav" aria-label="ข้ามไปยัง INV"></nav>
+        <main class="slips" id="out"></main>
+      </div>
+    </div>
+    <script id="sample" type="application/json">
+      {
+        "meta": { "sheet": "1512 ใบตัดเบิก Mega Bangna", "date": "08/07/2026" },
+        "rows": [
+          [
+            1413005366,
+            "Noah Midi Shirt Dress in Black with contrast piping",
+            "L",
+            1,
+            1590,
+            null,
+            null,
+            "inv 158"
+          ],
+          [
+            1413005367,
+            "Noah Midi Shirt Dress in Black with contrast piping",
+            "XL",
+            1,
+            1590,
+            null,
+            null,
+            "inv 118"
+          ],
+          [
+            1413000075,
+            "Lindsay dress pink",
+            "S",
+            1,
+            1190,
+            null,
+            null,
+            "INV 137"
+          ],
+          [1413000077, "Lindsay dress pink", "XL"],
+          [1413002047, "Vivetta Ruff Pleat Top in White", "L"],
+          [
+            1413002666,
+            "Celeste Collar Lace Trim Dress in Blue Toile Print",
+            "M"
+          ],
+          [
+            1413004756,
+            "Olivia Boucle Tweed Dress in RedWhite",
+            "M",
+            1,
+            1390,
+            null,
+            null,
+            "inv 118"
+          ],
+          [
+            1413004757,
+            "Olivia Boucle Tweed Dress in RedWhite",
+            "L",
+            1,
+            1390,
+            null,
+            null,
+            "inv 118"
+          ],
+          [
+            1413004758,
+            "Olivia Boucle Tweed Dress in RedWhite",
+            "XL",
+            1,
+            1390,
+            null,
+            null,
+            "inv 118"
+          ],
+          [
+            1413004759,
+            "Olivia Boucle Tweed Dress in RedWhite",
+            "2XL",
+            1,
+            1390,
+            null,
+            null,
+            "inv 118"
+          ],
+          [
+            1413004760,
+            "Olivia Boucle Tweed Dress in RedWhite",
+            "3XL",
+            1,
+            1390,
+            null,
+            null,
+            "inv 118"
+          ],
+          [1413005024, "Glacier Ruffle Bow Dress in White", "M"],
+          [
+            1413005508,
+            "Leslie Ruffle Ribbon Dress in Black Texture dot",
+            "L",
+            1,
+            1390,
+            null,
+            null,
+            "inv 148"
+          ],
+          [1413003254, "Jusella Midi Dress in White Floral Lace", "M"],
+          [
+            1413005358,
+            "Darcie Pinstripe Pleated Dress in Black",
+            "S",
+            2,
+            1490,
+            null,
+            null,
+            "inv 148"
+          ],
+          [
+            1413005359,
+            "Darcie Pinstripe Pleated Dress in Black",
+            "M",
+            2,
+            1490,
+            null,
+            null,
+            "inv 148"
+          ],
+          [
+            1413005360,
+            "Darcie Pinstripe Pleated Dress in Black",
+            "L",
+            1,
+            1490,
+            null,
+            null,
+            "inv 148"
+          ],
+          [
+            1413005549,
+            "Nyla Mini Shirt Dress in Black with contrast piping",
+            "M",
+            2,
+            1390,
+            null,
+            null,
+            "inv 148"
+          ],
+          [
+            1413005550,
+            "Nyla Mini Shirt Dress in Black with contrast piping",
+            "L",
+            2,
+            1390,
+            null,
+            null,
+            "inv 148 : 1",
+            "inv 164 : 1"
+          ],
+          [
+            1413005553,
+            "Serlyn Gold Button Tweed Jacket in Black",
+            "S",
+            2,
+            1590,
+            null,
+            null,
+            "inv 200 : 1",
+            "inv 148 : 1"
+          ],
+          [
+            1413005561,
+            "Lanisty Collar Shirt in Soft Apricot Floral Print",
+            "S",
+            2,
+            1090,
+            null,
+            null,
+            "inv 148"
+          ],
+          [
+            1413005562,
+            "Lanisty Collar Shirt in Soft Apricot Floral Print",
+            "M",
+            1,
+            1090,
+            null,
+            null,
+            "inv 148"
+          ],
+          [
+            1413005545,
+            "Dalton Bow Blouse in Dark Navy Star Print",
+            "S",
+            1,
+            1090,
+            null,
+            null,
+            "inv 158"
+          ],
+          [
+            1413005568,
+            "Dakota Dress in Black Violet Floral Print",
+            "L",
+            1,
+            1390,
+            null,
+            null,
+            "inv 158"
+          ],
+          [
+            1413002887,
+            "Lila Crop Shirt Top in White",
+            "M",
+            1,
+            1090,
+            null,
+            null,
+            "inv 158"
+          ],
+          [
+            1413005600,
+            "Chelsey Cheryl Button Jacket in Smoke",
+            "S",
+            1,
+            1490,
+            null,
+            null,
+            "inv 164"
+          ],
+          [
+            1413005602,
+            "Chelsey Cheryl Button Jacket in Smoke",
+            "L",
+            1,
+            1490,
+            null,
+            null,
+            "inv 164"
+          ],
+          [
+            1413005616,
+            "Liliana Midi Dress in Black Mini Floral Pastel Print",
+            "M",
+            2,
+            1590,
+            null,
+            null,
+            "inv 164"
+          ],
+          [
+            1413005488,
+            "Solane Midi Dress in White Blue Forest Print With Belt",
+            "L",
+            null,
+            1590
+          ],
+          [
+            1413005632,
+            "Loryn Button Lace Trim Midi Dress in Blue Stripe",
+            "S",
+            2,
+            1490,
+            null,
+            null,
+            "INV 174"
+          ],
+          [
+            1413005633,
+            "Loryn Button Lace Trim Midi Dress in Blue Stripe",
+            "M",
+            3,
+            1490,
+            null,
+            null,
+            "INV 174"
+          ],
+          [
+            1413005634,
+            "Loryn Button Lace Trim Midi Dress in Blue Stripe",
+            "L",
+            3,
+            1490,
+            null,
+            null,
+            "INV 174"
+          ],
+          [
+            1413005635,
+            "Loryn Button Lace Trim Midi Dress in Blue Stripe",
+            "XL",
+            2,
+            1490,
+            null,
+            null,
+            "INV 174"
+          ],
+          [
+            1413005698,
+            "Lindsay Dress in Cream Dandelion Butterfly Print",
+            "S",
+            1,
+            1190,
+            null,
+            null,
+            "inv 200"
+          ],
+          [
+            1413005699,
+            "Lindsay Dress in Cream Dandelion Butterfly Print",
+            "M",
+            1,
+            1190,
+            null,
+            null,
+            "INV 174"
+          ],
+          [
+            1413005700,
+            "Lindsay Dress in Cream Dandelion Butterfly Print",
+            "L",
+            1,
+            1190,
+            null,
+            null,
+            "inv 200"
+          ],
+          [
+            1413005627,
+            "Darlyn Contrast Collar Midi Dress in Black",
+            "S",
+            2,
+            1590,
+            null,
+            null,
+            "INV 174 : 1",
+            "INV 183 : 1"
+          ],
+          [
+            1413005630,
+            "Darlyn Contrast Collar Midi Dress in Black",
+            "XL",
+            1,
+            1590,
+            null,
+            null,
+            "INV 174"
+          ],
+          [
+            1413005628,
+            "Darlyn Contrast Collar Midi Dress in Black",
+            "M",
+            2,
+            1590,
+            null,
+            null,
+            "INV 209"
+          ],
+          [
+            1413005650,
+            "Hattie Gold Buttons Pleated Dress in Cream",
+            "L",
+            1,
+            1490,
+            null,
+            null,
+            "INV 174"
+          ],
+          [
+            1413003567,
+            "Allison Maxi Dress in Sky Blue Floral Print",
+            "XS",
+            1,
+            1490,
+            null,
+            null,
+            "INV 183"
+          ],
+          [
+            1413003570,
+            "Allison Maxi Dress in Sky Blue Floral Print",
+            "L",
+            2,
+            1490,
+            null,
+            null,
+            "INV 183"
+          ],
+          [
+            1413005677,
+            "Ambre Midi Skirt in White",
+            "2XL",
+            1,
+            1090,
+            null,
+            null,
+            "INV 183"
+          ],
+          [
+            1413005238,
+            "Ambre Midi Skirt in Black",
+            "XL",
+            2,
+            1090,
+            null,
+            null,
+            "INV 183"
+          ],
+          [
+            1413005239,
+            "Ambre Midi Skirt in Black",
+            "2XL",
+            1,
+            1090,
+            null,
+            null,
+            "INV 183"
+          ],
+          [
+            1413001694,
+            "Margaret Star Dress in Dark Navy",
+            "XL",
+            1,
+            1490,
+            null,
+            null,
+            "INV 183"
+          ],
+          [
+            1413005671,
+            "Timber Flutter Cape Mini Top in Black",
+            "L",
+            2,
+            1090,
+            null,
+            null,
+            "INV 183"
+          ],
+          [
+            1413005118,
+            "Juliette Buttons Dress in Black",
+            "XL",
+            1,
+            1390,
+            null,
+            null,
+            "inv 192"
+          ],
+          [
+            1413005119,
+            "Juliette Buttons Dress in Black",
+            "2XL",
+            1,
+            1390,
+            null,
+            null,
+            "inv 192"
+          ],
+          [
+            1413005730,
+            "Margaret Dress in Sky Blue Floral Print",
+            "S",
+            1,
+            1390,
+            null,
+            null,
+            "inv 192"
+          ],
+          [
+            1413005731,
+            "Margaret Dress in Sky Blue Floral Print",
+            "M",
+            1,
+            1390,
+            null,
+            null,
+            "inv 192"
+          ],
+          [
+            1413005753,
+            "Lalis Midi Floral Button Dress in Ivory Blue Butterfly Print",
+            "S",
+            2,
+            1490,
+            null,
+            null,
+            "inv 192"
+          ],
+          [
+            1413005754,
+            "Lalis Midi Floral Button Dress in Ivory Blue Butterfly Print",
+            "M",
+            2,
+            1490,
+            null,
+            null,
+            "inv 192 : 1",
+            "INV209 : 1"
+          ],
+          [
+            1413005755,
+            "Lalis Midi Floral Button Dress in Ivory Blue Butterfly Print",
+            "L",
+            2,
+            1490,
+            null,
+            null,
+            "inv 192 : 1",
+            "INV209 : 1"
+          ],
+          [
+            1413005756,
+            "Lalis Midi Floral Button Dress in Ivory Blue Butterfly Print",
+            "XL",
+            1,
+            1490,
+            null,
+            null,
+            "inv 192"
+          ],
+          [
+            1413005747,
+            "Julianne Lace Shirt in White Floral",
+            "L",
+            1,
+            1090,
+            null,
+            null,
+            "inv 192"
+          ],
+          [
+            1413005410,
+            "Allison Chiffon Sleeves Lace-trimmed Maxi Dress in Black",
+            "S"
+          ],
+          [1413005717, "Merci Pinstripe Midi Blazer Dress in Black", "XL"],
+          [
+            1413005658,
+            "Allison Maxi Dress in Pink Floral Print",
+            "S",
+            1,
+            1490,
+            null,
+            null,
+            "inv 192"
+          ],
+          [
+            1413004925,
+            "Ristie Ruffle Blouse in Black Texture Fabric",
+            "M",
+            1,
+            890,
+            null,
+            null,
+            "inv 192"
+          ],
+          [
+            1413005337,
+            "Lila Crop Shirt Top in Blue",
+            "M",
+            1,
+            1090,
+            null,
+            null,
+            "inv 192"
+          ],
+          [
+            1413005333,
+            "Michele Lace Collar Midi Dress in Black Petite Blossom Print",
+            "XL",
+            2,
+            1490,
+            null,
+            null,
+            "inv 193"
+          ],
+          [
+            1413005334,
+            "Michele Lace Collar Midi Dress in Black Petite Blossom Print",
+            "2XL",
+            1,
+            1490,
+            null,
+            null,
+            "inv 193"
+          ],
+          [
+            1413005582,
+            "Diana Puff Sleeves mini Ruffle Dress in Black",
+            "M",
+            1,
+            1290,
+            null,
+            null,
+            "inv 193"
+          ],
+          [1413005583, "Diana Puff Sleeves mini Ruffle Dress in Black", "L"],
+          [
+            1413005585,
+            "Diana Puff Sleeves mini Ruffle Dress in Black",
+            "3XL",
+            1,
+            1290,
+            null,
+            null,
+            "inv 193"
+          ],
+          [
+            1413005221,
+            "Lauren Shirt in White Black Stripe",
+            "S",
+            2,
+            890,
+            null,
+            null,
+            "inv 193"
+          ],
+          [
+            1413005447,
+            "Wonyoung Collar Lace Maxi Dress in Pink Lavender Floral Print",
+            "S"
+          ],
+          [
+            1413005509,
+            "Kenneth Tweed Dress in PinkBlush Harmony",
+            "S",
+            1,
+            1290,
+            null,
+            null,
+            "inv 193"
+          ],
+          [
+            1413005510,
+            "Kenneth Tweed Dress in PinkBlush Harmony",
+            "M",
+            2,
+            1290,
+            null,
+            null,
+            "inv 193"
+          ],
+          [
+            1413005766,
+            "Abby Bow Scallop Dress in White PInk",
+            "L",
+            2,
+            1490,
+            null,
+            null,
+            "inv 200"
+          ],
+          [
+            1413005741,
+            "Ballina Lace-trimmed Midi Dress in Pale Pink",
+            "M",
+            1,
+            1590,
+            null,
+            null,
+            "inv 200"
+          ],
+          [
+            1413005783,
+            "Diona Gold Bottons Blouse in Off-White Polka Dot",
+            "XL"
+          ],
+          [
+            1413005832,
+            "Juliette Buttons Dress in Red Wine",
+            "S",
+            1,
+            1390,
+            null,
+            null,
+            "INV209"
+          ],
+          [
+            1413005833,
+            "Juliette Buttons Dress in Red Wine",
+            "M",
+            2,
+            1390,
+            null,
+            null,
+            "INV209"
+          ],
+          [
+            1413005834,
+            "Juliette Buttons Dress in Red Wine",
+            "L",
+            1,
+            1390,
+            null,
+            null,
+            "INV209"
+          ],
+          [
+            1413005844,
+            "Allison Chiffon Sleeves Lace-trimmed Maxi Dress in Cloud Blue",
+            "L",
+            2,
+            1690,
+            null,
+            null,
+            "INV209"
+          ],
+          [
+            1413005848,
+            "Akari Lace Dress in Blush Pink Floral Embroidery",
+            "M",
+            1,
+            1590,
+            null,
+            null,
+            "INV209"
+          ],
+          [
+            1413005849,
+            "Akari Lace Dress in Blush Pink Floral Embroidery",
+            "L",
+            2,
+            1590,
+            null,
+            null,
+            "INV209"
+          ],
+          [
+            1413005851,
+            "Akari Lace Dress in Blush Pink Floral Embroidery",
+            "2XL",
+            1,
+            1590,
+            null,
+            null,
+            "INV209"
+          ],
+          [
+            1413005824,
+            "Lindsay Midi Dress in White Cherry Print",
+            "XL",
+            1,
+            1290,
+            null,
+            null,
+            "INV209"
+          ],
+          [
+            1413005825,
+            "Lindsay Midi Dress in White Cherry Print",
+            "2XL",
+            1,
+            1290,
+            null,
+            null,
+            "INV209"
+          ],
+          [
+            1413005839,
+            "Lindsay Dress in Red Floral Print",
+            "L",
+            1,
+            1190,
+            null,
+            null,
+            "INV209"
+          ],
+          [
+            1413005868,
+            "Cindy White Collar Lace Trim Dress in Green Tartan",
+            "S",
+            1,
+            1490,
+            null,
+            null,
+            "INV209"
+          ],
+          [
+            1413005869,
+            "Cindy White Collar Lace Trim Dress in Green Tartan",
+            "M",
+            2,
+            1490,
+            null,
+            null,
+            "INV209"
+          ],
+          [
+            1413005579,
+            "Alice Pleated Dress in Black Star Print",
+            "XL",
+            1,
+            1290,
+            null,
+            null,
+            "INV209"
+          ],
+          [null, null, null, 1, null, 1990, null, "inv 209"]
+        ]
+      }
+    </script>
+    <script>
+      var $ = function (s) {
+        return document.querySelector(s);
+      };
+      var S = { items: [], unsold: [], meta: {}, desc: true, q: "" };
+      function esc(s) {
+        return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+        });
+      }
+      function baht(n) {
+        return n.toLocaleString("th-TH");
+      }
+      /* rows: ค่าเริ่มจากคอลัมน์ C → [รหัส, ชื่อ, ไซส์, จำนวนเบิก, ราคา G, H, I, INV J, K, L, ...] */
+      function parse(rows) {
+        var map = {},
+          unsold = [];
+        rows.forEach(function (r) {
+          var code = r[0] == null ? "" : String(r[0]).trim(),
+            isCode = /^\d{6,}$/.test(code);
+          var price = null;
+          for (var i = 4; i <= 6; i++) {
+            if (typeof r[i] === "number") {
+              price = r[i];
+              break;
+            }
+          }
+          var invs = [];
+          for (var j = 7; j < r.length; j++) {
+            var m = /inv\s*(\d+)\s*(?::\s*(\d+))?/i.exec(
+              typeof r[j] === "string" ? r[j] : "",
+            );
+            if (m) invs.push([+m[1], m[2] ? +m[2] : null]);
+          }
+          /* ไม่มี ": N" → ใช้จำนวนคอลัมน์ F ทั้งหมด (ถ้ามี INV เดียว) */
+          var fq = typeof r[3] === "number" && r[3] > 0 ? r[3] : 1;
+          invs.forEach(function (v) {
+            if (v[1] == null) v[1] = invs.length === 1 ? fq : 1;
+          });
+          if (!invs.length) {
+            if (isCode)
+              unsold.push({
+                code: code,
+                name: r[1],
+                size: r[2],
+                f: r[3],
+                price: price,
+              });
+            return;
+          }
+          invs.forEach(function (v) {
+            var box = map[v[0]] || (map[v[0]] = {}),
+              k = code + "|" + (r[1] || "") + "|" + (r[2] || "") + "|" + price;
+            if (box[k]) box[k].qty += v[1];
+            else
+              box[k] = {
+                code: code,
+                name: r[1] || "(ไม่มีชื่อ)",
+                size: r[2] || "",
+                price: price || 0,
+                qty: v[1],
+              };
+          });
+        });
+        var items = Object.keys(map)
+          .map(Number)
+          .sort(function (a, b) {
+            return a - b;
+          })
+          .map(function (n) {
+            return {
+              inv: n,
+              rows: Object.keys(map[n]).map(function (k) {
+                return map[n][k];
+              }),
+            };
+          });
+        return { items: items, unsold: unsold };
+      }
+      function render() {
+        var q = S.q.trim().toLowerCase(),
+          tq = 0,
+          ta = 0,
+          n = 0,
+          h = "",
+          nav = "";
+        S.items.forEach(function (g) {
+          var rows = g.rows.filter(function (x) {
+            return !q || (x.code + " " + x.name).toLowerCase().indexOf(q) > -1;
+          });
+          if (!rows.length) return;
+          rows.sort(function (a, b) {
+            return (
+              (S.desc ? b.price - a.price : a.price - b.price) ||
+              String(a.name).localeCompare(String(b.name))
+            );
+          });
+          var sq = 0,
+            sa = 0,
+            body = rows
+              .map(function (x) {
+                sq += x.qty;
+                sa += x.qty * x.price;
+                return (
+                  '<tr><td class="code">' +
+                  esc(x.code) +
+                  "</td><td>" +
+                  esc(x.name) +
+                  '</td><td><span class="sz">' +
+                  esc(x.size) +
+                  '</span></td><td class="r">' +
+                  baht(x.price) +
+                  '</td><td class="r"><span class="q' +
+                  (x.qty > 1 ? " many" : "") +
+                  '">' +
+                  x.qty +
+                  '</span></td><td class="r">' +
+                  baht(x.qty * x.price) +
+                  "</td></tr>"
+                );
+              })
+              .join("");
+          tq += sq;
+          ta += sa;
+          n++;
+          var hue = (g.inv * 47) % 360;
+          nav +=
+            '<a href="#inv' +
+            g.inv +
+            '" style="--h:' +
+            hue +
+            '">INV ' +
+            g.inv +
+            "<small>" +
+            sq +
+            "</small></a>";
+          h +=
+            '<section class="slip" id="inv' +
+            g.inv +
+            '" style="--h:' +
+            hue +
+            '"><div class="shead"><div class="num"><i>INV</i>' +
+            g.inv +
+            '</div><div class="tot"><b>' +
+            sq +
+            "</b> ตัว · <b>฿" +
+            baht(sa) +
+            '</b></div></div><div class="tw"><table><thead><tr><th>รหัสสินค้า</th><th>ชื่อสินค้า</th><th>ไซส์</th><th class="r">ราคา</th><th class="r">จำนวน</th><th class="r">รวม</th></tr></thead><tbody>' +
+            body +
+            '</tbody><tfoot><tr><td colspan="4">รวม INV ' +
+            g.inv +
+            '</td><td class="r">' +
+            sq +
+            '</td><td class="r">' +
+            baht(sa) +
+            "</td></tr></tfoot></table></div></section>";
+        });
+        if (!h)
+          h =
+            '<div class="empty">' +
+            (S.items.length
+              ? "ไม่พบสินค้าที่ตรงกับคำค้นหา"
+              : "ไม่พบข้อมูล INV ในไฟล์นี้ ตรวจว่าเลข INV อยู่ในคอลัมน์ J เป็นต้นไป") +
+            "</div>";
+        if (S.unsold.length && !q)
+          h +=
+            "<details><summary>สินค้าที่ยังไม่มี INV (" +
+            S.unsold.length +
+            ' รายการ)</summary><div class="tw"><table><tbody>' +
+            S.unsold
+              .map(function (x) {
+                return (
+                  '<tr><td class="code">' +
+                  esc(x.code) +
+                  "</td><td>" +
+                  esc(x.name) +
+                  '</td><td><span class="sz">' +
+                  esc(x.size) +
+                  '</span></td><td class="r">' +
+                  (x.price ? baht(x.price) : "–") +
+                  "</td></tr>"
+                );
+              })
+              .join("") +
+            "</tbody></table></div></details>";
+        $("#out").innerHTML = h;
+        $("#nav").innerHTML = nav;
+        $("#stats").innerHTML =
+          '<div class="stat"><b>' +
+          n +
+          '</b><span>ใบ INV</span></div><div class="stat"><b>' +
+          tq +
+          '</b><span>จำนวนที่ตัดเบิก</span></div><div class="stat"><b>฿' +
+          baht(ta) +
+          "</b><span>มูลค่ารวม</span></div>";
+        $("#meta").textContent =
+          (S.meta.sheet || "") +
+          (S.meta.date ? " · วันที่ " + S.meta.date : "");
+      }
+      function load(d) {
+        var p = parse(d.rows);
+        S.items = p.items;
+        S.unsold = p.unsold;
+        S.meta = d.meta || {};
+        render();
+      }
+      function readFile(f) {
+        var rd = new FileReader();
+        rd.onload = function (e) {
+          try {
+            var wb = XLSX.read(e.target.result, {
+                type: "array",
+                cellDates: true,
+              }),
+              ws = wb.Sheets[wb.SheetNames[0]];
+            var all = XLSX.utils.sheet_to_json(ws, {
+              header: 1,
+              raw: true,
+              defval: null,
+            });
+            var d = all[0] && all[0][8],
+              date = "";
+            if (d instanceof Date)
+              date =
+                ("0" + d.getDate()).slice(-2) +
+                "/" +
+                ("0" + (d.getMonth() + 1)).slice(-2) +
+                "/" +
+                d.getFullYear();
+            load({
+              meta: { sheet: wb.SheetNames[0], date: date },
+              rows: all.slice(6).map(function (r) {
+                return r.slice(2);
+              }),
+            });
+          } catch (err) {
+            $("#out").innerHTML =
+              '<div class="empty">อ่านไฟล์ไม่ได้ ลองบันทึกเป็น .xlsx แล้วเลือกใหม่</div>';
+          }
+        };
+        rd.readAsArrayBuffer(f);
+      }
+      $("#file").addEventListener("change", function (e) {
+        if (e.target.files[0]) readFile(e.target.files[0]);
+      });
+      $("#up").addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          $("#file").click();
+        }
+      });
+      ["dragover", "dragleave", "drop"].forEach(function (t) {
+        document.addEventListener(t, function (e) {
+          e.preventDefault();
+          document.body.classList.toggle("drop", t === "dragover");
+          if (t === "drop" && e.dataTransfer.files[0])
+            readFile(e.dataTransfer.files[0]);
+        });
+      });
+      $("#q").addEventListener("input", function (e) {
+        S.q = e.target.value;
+        render();
+      });
+      function dark() {
+        var t = document.documentElement.dataset.theme;
+        return t
+          ? t === "dark"
+          : matchMedia("(prefers-color-scheme: dark)").matches;
+      }
+      function paintTheme() {
+        $("#theme").textContent = dark() ? "☀ ธีมสว่าง" : "☾ ธีมมืด";
+      }
+      $("#theme").addEventListener("click", function () {
+        document.documentElement.dataset.theme = dark() ? "light" : "dark";
+        try {
+          localStorage.setItem(
+            "inv-theme",
+            document.documentElement.dataset.theme,
+          );
+        } catch (e) {}
+        paintTheme();
+      });
+      try {
+        var t = localStorage.getItem("inv-theme");
+        if (t) document.documentElement.dataset.theme = t;
+      } catch (e) {}
+      paintTheme();
+      load(JSON.parse($("#sample").textContent));
+    </script>
+  </body>
+</html>
