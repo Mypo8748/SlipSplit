@@ -300,6 +300,19 @@
         border-radius: 6px;
         padding: 1px 7px;
         font-weight: 500;
+        margin: 1px 0;
+        white-space: nowrap;
+      }
+      .kd {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--mute);
+        white-space: nowrap;
+      }
+      .sz small {
+        margin-left: 3px;
+        color: var(--mute);
+        font-weight: 600;
       }
       .q {
         display: inline-block;
@@ -1222,6 +1235,15 @@
       function baht(n) {
         return n.toLocaleString("th-TH");
       }
+      /* ประเภทจากชื่อสินค้า: Dress / Top / Skirt / Jacket (แจ็กเก็ต, แจกเกต) → Top */
+      function kind(name) {
+        var t = String(name || "");
+        if (/\bdress(es)?\b/i.test(t)) return "Dress";
+        if (/\btops?\b/i.test(t)) return "Top";
+        if (/\bskirts?\b/i.test(t)) return "Skirt";
+        if (/\bjackets?\b|แจ็กเก็ต|แจกเกต|แจ็คเก็ต/i.test(t)) return "Top";
+        return "";
+      }
       /* rows: ค่าเริ่มจากคอลัมน์ C → [รหัส, ชื่อ, ไซส์, จำนวนเบิก, ราคา G, H, I, INV J, K, L, ...] */
       function parse(rows) {
         var map = {},
@@ -1260,17 +1282,29 @@
             return;
           }
           invs.forEach(function (v) {
+            /* สินค้าชื่อเดียวกัน ราคาเดียวกัน (ต่างไซส์/ต่างรหัส) → รวมเป็นแถวเดียว */
             var box = map[v[0]] || (map[v[0]] = {}),
-              k = code + "|" + (r[1] || "") + "|" + (r[2] || "") + "|" + price;
-            if (box[k]) box[k].qty += v[1];
-            else
-              box[k] = {
-                code: code,
-                name: r[1] || "(ไม่มีชื่อ)",
-                size: r[2] || "",
-                price: price || 0,
-                qty: v[1],
-              };
+              nm = String(r[1] || "").trim(),
+              sz = r[2] == null ? "" : String(r[2]).trim(),
+              k = (nm || code).toLowerCase() + "|" + price,
+              it =
+                box[k] ||
+                (box[k] = {
+                  codes: [],
+                  name: nm || "(ไม่มีชื่อ)",
+                  kind: kind(nm),
+                  sizes: [],
+                  sq: {},
+                  price: price || 0,
+                  qty: 0,
+                });
+            if (code && it.codes.indexOf(code) < 0) it.codes.push(code);
+            if (!(sz in it.sq)) {
+              it.sizes.push(sz);
+              it.sq[sz] = 0;
+            }
+            it.sq[sz] += v[1];
+            it.qty += v[1];
           });
         });
         var items = Object.keys(map)
@@ -1282,7 +1316,9 @@
             return {
               inv: n,
               rows: Object.keys(map[n]).map(function (k) {
-                return map[n][k];
+                var it = map[n][k];
+                it.code = it.codes.join(" ");
+                return it;
               }),
             };
           });
@@ -1314,12 +1350,25 @@
                 sa += x.qty * x.price;
                 return (
                   '<tr><td class="code">' +
-                  esc(x.code) +
+                  x.codes.map(esc).join("<br>") +
                   "</td><td>" +
                   esc(x.name) +
-                  '</td><td><span class="sz">' +
-                  esc(x.size) +
-                  '</span></td><td class="r">' +
+                  '</td><td><span class="kd">' +
+                  (x.kind || "–") +
+                  '</span></td><td class="szs">' +
+                  x.sizes
+                    .map(function (z) {
+                      return (
+                        '<span class="sz">' +
+                        (esc(z) || "–") +
+                        (x.sizes.length > 1 || x.sq[z] > 1
+                          ? "<small>×" + x.sq[z] + "</small>"
+                          : "") +
+                        "</span>"
+                      );
+                    })
+                    .join(" ") +
+                  '</td><td class="r">' +
                   baht(x.price) +
                   '</td><td class="r"><span class="q' +
                   (x.qty > 1 ? " many" : "") +
@@ -1356,9 +1405,9 @@
             sq +
             "</b> ตัว · <b>฿" +
             baht(sa) +
-            '</b></div></div><div class="tw"><table><thead><tr><th>รหัสสินค้า</th><th>ชื่อสินค้า</th><th>ไซส์</th><th class="r">ราคา</th><th class="r">จำนวน</th><th class="r">รวม</th></tr></thead><tbody>' +
+            '</b></div></div><div class="tw"><table><thead><tr><th>รหัสสินค้า</th><th>ชื่อสินค้า</th><th>ประเภท</th><th>ไซส์</th><th class="r">ราคา</th><th class="r">จำนวน</th><th class="r">รวม</th></tr></thead><tbody>' +
             body +
-            '</tbody><tfoot><tr><td colspan="4">รวม INV ' +
+            '</tbody><tfoot><tr><td colspan="5">รวม INV ' +
             g.inv +
             '</td><td class="r">' +
             sq +
@@ -1385,7 +1434,9 @@
                   esc(x.code) +
                   "</td><td>" +
                   esc(x.name) +
-                  '</td><td><span class="sz">' +
+                  '</td><td><span class="kd">' +
+                  (kind(x.name) || "–") +
+                  '</span></td><td><span class="sz">' +
                   esc(x.size) +
                   '</span></td><td class="r">' +
                   (x.price ? baht(x.price) : "–") +
