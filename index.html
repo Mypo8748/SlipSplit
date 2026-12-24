@@ -1,1553 +1,605 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="th">
-  <head>
-    <meta charset="utf-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1, viewport-fit=cover"
-    />
-    <title>SlipSplit · ตาราง INV จากใบตัดเบิก</title>
-    <meta
-      name="claude:search"
-      content="เครื่องมือแยกใบตัดเบิกจากไฟล์ Excel เป็นตารางแยกตามเลข INV เรียงเลข INV น้อยไปมาก และเรียงสินค้าตามราคา อัปโหลดไฟล์ .xlsx แล้วดูรหัส ชื่อ ไซส์ ราคา จำนวนที่ตัดเบิก มีธีมสว่างและมืด หน้าตาเหมือนสลิปใบเสร็จ"
-    />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Fraunces:opsz,wght@9..144,600&display=swap"
-      rel="stylesheet"
-    />
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-    <style>
-      :root {
-        --bg: #e6e9f2;
-        --paper: #fff;
-        --ink: #151a33;
-        --mute: #5f667f;
-        --line: #d9ddea;
-        --accent: #2d49f0;
-        --on: #fff;
-        --l: 42%;
-        --chip: #f4f6fb;
-        color-scheme: light;
-        box-sizing: border-box;
-        padding-top: env(safe-area-inset-top, 0px);
-        padding-bottom: env(safe-area-inset-bottom, 0px);
-      }
-      @media (prefers-color-scheme: dark) {
-        :root:not([data-theme="light"]) {
-          --bg: #10131c;
-          --paper: #1b2030;
-          --ink: #e8ebf7;
-          --mute: #9aa2bd;
-          --line: #2b3250;
-          --accent: #93a4ff;
-          --on: #10131c;
-          --l: 70%;
-          --chip: #232a40;
-          color-scheme: dark;
-        }
-      }
-      :root[data-theme="dark"] {
-        --bg: #10131c;
-        --paper: #1b2030;
-        --ink: #e8ebf7;
-        --mute: #9aa2bd;
-        --line: #2b3250;
-        --accent: #93a4ff;
-        --on: #10131c;
-        --l: 70%;
-        --chip: #232a40;
-        color-scheme: dark;
-      }
-      html {
-        scroll-padding-top: env(safe-area-inset-top, 0px);
-        scroll-behavior: smooth;
-      }
-      *,
-      *::before,
-      *::after {
-        box-sizing: border-box;
-      }
-      body {
-        margin: 0;
-        background: var(--bg);
-        color: var(--ink);
-        font:
-          400 15px/1.5 "IBM Plex Sans Thai",
-          system-ui,
-          sans-serif;
-      }
-      .wrap {
-        max-width: 1180px;
-        margin: 0 auto;
-        padding: 20px 16px 60px;
-      }
-      header {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 14px 20px;
-        align-items: flex-end;
-        justify-content: space-between;
-        margin-bottom: 18px;
-      }
-      h1 {
-        margin: 0;
-        font:
-          600 28px/1.15 "Fraunces",
-          "IBM Plex Sans Thai",
-          serif;
-        letter-spacing: -0.01em;
-      }
-      .sub {
-        color: var(--mute);
-        font-size: 13px;
-        margin-top: 4px;
-      }
-      .tools {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        align-items: center;
-      }
-      button,
-      .btn,
-      input[type="search"] {
-        font: inherit;
-        color: var(--ink);
-        background: var(--paper);
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        padding: 8px 13px;
-        cursor: pointer;
-        min-height: 38px;
-      }
-      input[type="search"] {
-        cursor: text;
-        width: 190px;
-      }
-      .btn.pri {
-        background: var(--accent);
-        color: var(--on);
-        border-color: var(--accent);
-        font-weight: 600;
-      }
-      button:focus-visible,
-      .btn:focus-visible,
-      input:focus-visible,
-      a:focus-visible,
-      summary:focus-visible {
-        outline: 2px solid var(--accent);
-        outline-offset: 2px;
-      }
-      .stats {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-        margin-bottom: 22px;
-      }
-      .stat {
-        background: var(--paper);
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        padding: 10px 16px;
-        min-width: 130px;
-      }
-      .stat b {
-        display: block;
-        font:
-          600 24px/1.2 "Fraunces",
-          "IBM Plex Sans Thai",
-          serif;
-        font-variant-numeric: tabular-nums;
-      }
-      .stat span {
-        color: var(--mute);
-        font-size: 12.5px;
-      }
-      .layout {
-        display: grid;
-        grid-template-columns: 150px 1fr;
-        gap: 26px;
-        align-items: start;
-      }
-      nav {
-        position: sticky;
-        top: calc(env(safe-area-inset-top, 0px) + 14px);
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        max-height: calc(100vh - 40px);
-        overflow: auto;
-      }
-      nav a {
-        display: flex;
-        justify-content: space-between;
-        gap: 8px;
-        text-decoration: none;
-        color: var(--ink);
-        background: var(--chip);
-        border-left: 5px solid hsl(var(--h) 70% var(--l));
-        border-radius: 8px;
-        padding: 6px 10px;
-        font-weight: 500;
-        font-variant-numeric: tabular-nums;
-      }
-      nav a small {
-        color: var(--mute);
-        font-weight: 400;
-      }
-      nav a:hover {
-        background: var(--paper);
-      }
-      .slips {
-        display: flex;
-        flex-direction: column;
-        gap: 30px;
-        min-width: 0;
-      }
-      .slip {
-        position: relative;
-        background: var(--paper);
-        border-radius: 6px 6px 14px 14px;
-        padding: 30px 20px 16px;
-        box-shadow:
-          0 1px 0 var(--line),
-          0 10px 24px -14px rgba(10, 15, 40, 0.35);
-        border-left: 7px solid hsl(var(--h) 70% var(--l));
-      }
-      .slip::before {
-        content: "";
-        position: absolute;
-        left: 0;
-        right: 0;
-        top: -1px;
-        height: 10px;
-        background: radial-gradient(
-            circle at 9px 0,
-            var(--bg) 6px,
-            transparent 6.5px
-          )
-          0 0/18px 10px repeat-x;
-      }
-      .shead {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 6px 16px;
-        padding-bottom: 12px;
-        border-bottom: 2px dashed var(--line);
-        margin-bottom: 6px;
-      }
-      .num {
-        font:
-          600 40px/1 "Fraunces",
-          "IBM Plex Sans Thai",
-          serif;
-        color: hsl(var(--h) 70% var(--l));
-        font-variant-numeric: lining-nums;
-      }
-      .num i {
-        font:
-          500 13px "IBM Plex Sans Thai",
-          sans-serif;
-        font-style: normal;
-        color: var(--mute);
-        margin-right: 8px;
-      }
-      .tot {
-        color: var(--mute);
-        font-size: 14px;
-        font-variant-numeric: tabular-nums;
-      }
-      .tot b {
-        color: var(--ink);
-      }
-      .tw {
-        overflow-x: auto;
-      }
-      table {
-        width: 100%;
-        border-collapse: collapse;
-        font-variant-numeric: tabular-nums;
-        min-width: 560px;
-      }
-      th {
-        font-weight: 500;
-        color: var(--mute);
-        font-size: 12.5px;
-        text-align: left;
-        padding: 8px 8px;
-      }
-      td {
-        padding: 8px;
-        border-top: 1px solid var(--line);
-        vertical-align: top;
-      }
-      .r {
-        text-align: right;
-      }
-      .code {
-        color: var(--mute);
-        font-size: 13px;
-        white-space: nowrap;
-      }
-      .sz {
-        display: inline-block;
-        min-width: 34px;
-        text-align: center;
-        background: var(--chip);
-        border-radius: 6px;
-        padding: 1px 7px;
-        font-weight: 500;
-        margin: 1px 0;
-        white-space: nowrap;
-      }
-      .kd {
-        font-size: 12.5px;
-        font-weight: 600;
-        color: var(--mute);
-        white-space: nowrap;
-      }
-      .sz small {
-        margin-left: 3px;
-        color: var(--mute);
-        font-weight: 600;
-      }
-      .q {
-        display: inline-block;
-        min-width: 28px;
-        text-align: center;
-        border-radius: 99px;
-        padding: 1px 8px;
-        font-weight: 600;
-      }
-      .q.many {
-        background: var(--accent);
-        color: var(--on);
-      }
-      tfoot td {
-        border-top: 2px solid var(--ink);
-        font-weight: 600;
-      }
-      details {
-        background: var(--paper);
-        border: 1px dashed var(--line);
-        border-radius: 12px;
-        padding: 12px 16px;
-      }
-      summary {
-        cursor: pointer;
-        font-weight: 600;
-      }
-      .empty {
-        text-align: center;
-        padding: 60px 20px;
-        color: var(--mute);
-        background: var(--paper);
-        border-radius: 14px;
-        border: 2px dashed var(--line);
-      }
-      .drop {
-        outline: 3px dashed var(--accent);
-        outline-offset: -10px;
-      }
-      @media (max-width: 820px) {
-        .layout {
-          grid-template-columns: 1fr;
-        }
-        nav {
-          position: static;
-          flex-direction: row;
-          max-height: none;
-          overflow-x: auto;
-          padding-bottom: 4px;
-        }
-        nav a {
-          flex: 0 0 auto;
-        }
-        input[type="search"] {
-          width: 100%;
-        }
-        .tools {
-          width: 100%;
-        }
-      }
-      @media print {
-        .tools,
-        nav {
-          display: none;
-        }
-        body {
-          background: #fff;
-        }
-        .slip {
-          break-inside: avoid;
-          box-shadow: none;
-          border: 1px solid #ccc;
-        }
-        .layout {
-          display: block;
-        }
-      }
-    </style>
-  </head>
-  <body>
-    <div class="wrap" id="app">
-      <header>
-        <div>
-          <h1>SlipSplit</h1>
-          <div class="sub" id="meta"></div>
-        </div>
-        <div class="tools">
-          <input
-            type="search"
-            id="q"
-            placeholder="ค้นหารหัส / ชื่อสินค้า"
-            aria-label="ค้นหา"
-          />
-          <button
-            id="theme"
-            type="button"
-            aria-label="สลับธีมสว่าง/มืด"
-          ></button>
-          <label class="btn pri" tabindex="0" id="up"
-            >เลือกไฟล์ Excel<input
-              type="file"
-              id="file"
-              accept=".xlsx,.xls"
-              hidden
-          /></label>
-        </div>
-      </header>
-      <div class="stats" id="stats"></div>
-      <div class="layout">
-        <nav id="nav" aria-label="ข้ามไปยัง INV"></nav>
-        <main class="slips" id="out"></main>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ตัดเบิกและยอดขาย</title>
+<meta name="claude:search" content="รวมสองเครื่องมือไว้ในเว็บเดียว: SlipSplit แยกใบตัดเบิกจาก Excel เป็นตารางตามเลข INV และ Sales Summary สรุปยอดขายจาก Excel รวมชื่อซ้ำ เรียงจากขายดีไปน้อย แยกไซส์และราคา แล้ว Export เป็น Excel เปิดมาเป็นหน้ารอวางไฟล์ หน้าแรกเป็นหัวข้อใหญ่กลางจอ ภาพเด่น และการ์ดมุมโค้งเรียงเป็นกริดแบบหน้าเปิดตัวสินค้า สีขาว เทาอ่อน และแดงไวน์ สร้างด้วย Bootstrap มีธีมสว่างและมืด">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/css/bootstrap.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+Thai:wght@400;500;600&display=swap">
+<style>
+/* สีและฟอนต์ของทั้งเว็บ แก้ได้ที่นี่ */
+:root,[data-bs-theme=light]{
+  --wine:#6d1a36; --accent:#6d1a36; --tile:#f5f5f7; --lift:#fff; --hair:#dedee3; --glass:rgba(255,255,255,.8);
+  --bs-body-bg:#fff; --bs-body-color:#1d1d1f; --bs-secondary-color:#66666b; --bs-border-color:var(--hair);
+  --g:#dcefd8; --gt:#1e5a1e; --b:#d9e8f7; --bt:#174a7c; --y:#fbefc6; --yt:#6b4f00; --r:#f9dada; --rt:#8a2020;
+}
+[data-bs-theme=dark]{
+  --wine:#6d1a36; --accent:#f0a6bb; --tile:#1a1a1c; --lift:#29292c; --hair:#38383c; --glass:rgba(10,10,11,.78);
+  --bs-body-bg:#0a0a0b; --bs-body-color:#f5f5f7; --bs-secondary-color:#a1a1a6; --bs-border-color:var(--hair);
+  --g:#1f4a2c; --gt:#b9eabf; --b:#1b3f66; --bt:#b0d6fa; --y:#51431a; --yt:#f5df8e; --r:#5b2a2d; --rt:#f7b9b9;
+}
+:root{--font:"Inter","Noto Sans Thai",system-ui,sans-serif;--bs-body-font-family:var(--font);--bs-body-font-size:15px;--top:calc(env(safe-area-inset-top,0px) + 52px)}
+[hidden]{display:none!important}
+html{scroll-padding-top:calc(var(--top) + 84px)}
+body{overflow-x:clip;font-variant-numeric:tabular-nums}
+.container-xl{max-width:1180px;padding-inline:max(20px,env(safe-area-inset-left,0px))}
+h1,h2,h3{font-weight:600;letter-spacing:-.015em;margin:0;text-wrap:balance}
+b,strong{font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+.btn{--bs-btn-padding-x:22px;--bs-btn-border-radius:99px;min-height:44px;font-weight:500}
+.btn-wine{--bs-btn-bg:var(--wine);--bs-btn-color:#fff;--bs-btn-border-color:var(--wine);--bs-btn-hover-bg:#8a2447;--bs-btn-hover-color:#fff;--bs-btn-hover-border-color:#8a2447;--bs-btn-active-bg:#55122a;--bs-btn-active-color:#fff;--bs-btn-active-border-color:#55122a;--bs-btn-disabled-bg:var(--wine);--bs-btn-disabled-color:#fff;--bs-btn-disabled-border-color:var(--wine)}
+.btn-soft{--bs-btn-bg:var(--tile);--bs-btn-color:var(--bs-body-color);--bs-btn-border-color:transparent;--bs-btn-hover-bg:var(--hair);--bs-btn-hover-color:var(--bs-body-color);--bs-btn-hover-border-color:transparent;--bs-btn-active-bg:var(--hair);--bs-btn-active-color:var(--bs-body-color);--bs-btn-active-border-color:transparent}
+.form-control,.form-select{border:1px solid transparent;border-radius:99px;min-height:44px;font-size:16px;padding-left:20px;background-color:var(--tile)}
+.form-control:focus,.form-select:focus{border-color:var(--accent);box-shadow:none;background-color:var(--tile)}
+input[type=search]{width:240px}
+.form-select{width:auto;max-width:210px}
+
+/* แถบบนแบบกระจกฝ้า */
+.navbar{position:sticky;top:0;z-index:20;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);padding:env(safe-area-inset-top,0px) 0 0}
+.navbar .container-xl{min-height:52px;display:grid;grid-template-columns:44px 1fr 44px}
+.nav{grid-column:2;justify-content:center;gap:clamp(8px,3vw,28px);flex-wrap:nowrap}
+.nav-link{padding:8px 10px;min-height:44px;font-size:15px;color:var(--bs-secondary-color);white-space:nowrap}
+.nav-link:hover{color:var(--bs-body-color)}
+.nav-link.active{color:var(--bs-body-color);font-weight:500}
+#theme{border:0;width:44px;height:44px;padding:0;display:grid;place-items:center}
+.view{padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+
+/* หน้าแรก */
+.hero{text-align:center;padding:clamp(44px,7vw,84px) 0 clamp(32px,4vw,52px)}
+.hero h1{font-size:clamp(38px,7vw,76px);line-height:1.2;letter-spacing:-.025em}
+.hero p{font-size:clamp(17px,2vw,22px);line-height:1.5;color:var(--bs-secondary-color);max-width:32em;margin:14px auto 26px;text-wrap:balance}
+.cta{display:flex;flex-wrap:wrap;gap:10px 26px;align-items:center;justify-content:center}
+.cta .btn{--bs-btn-padding-x:28px;min-height:50px;font-size:17px}
+.cta a{color:var(--accent);text-decoration:none;font-size:17px;padding:10px 0}
+.cta a:hover{text-decoration:underline;text-underline-offset:4px}
+.stage{position:relative;height:clamp(300px,44vw,500px);border-radius:32px;overflow:hidden;cursor:pointer;background:radial-gradient(90% 120% at 50% 0,#8d2a4b,#5b132b 70%)}
+.stage .cap{position:absolute;right:20px;bottom:14px;font-size:13px;color:#f3dfe6;background:rgba(60,10,27,.75);border-radius:99px;padding:3px 12px}
+.screen{position:absolute;left:50%;top:clamp(34px,6vw,68px);width:min(780px,84%);height:560px;transform:translateX(-50%);background:#fff;color:#1d1d1f;border:10px solid #1d1d1f;border-bottom:0;border-radius:30px 30px 0 0;padding:clamp(18px,3vw,34px);box-shadow:0 30px 70px rgba(30,0,12,.45);transition:transform .6s cubic-bezier(.2,.7,.2,1)}
+.stage:hover .screen{transform:translate(-50%,-8px)}
+.screen header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:0 12px}
+.screen header b{font-size:clamp(28px,4.6vw,48px);color:#6d1a36;line-height:1.2}
+.screen header span{color:#66666b}
+.screen ul{list-style:none;margin:14px 0 0;padding:0}
+.screen li{display:grid;grid-template-columns:minmax(0,1fr) auto 64px;gap:14px;align-items:center;padding:13px 0;border-top:1px solid #e5e5ea}
+.screen li>b{text-align:right}
+.screen .sz{border-color:#dedee3}
+.stage>svg{position:absolute;overflow:visible;left:50%;bottom:0;height:108%;transform:translateX(-50%)}
+
+/* การ์ดกริด */
+.bento{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:20px;margin-top:20px}
+.tile{grid-column:span 2;background:var(--tile);border-radius:28px;padding:30px;display:flex;flex-direction:column;justify-content:space-between;gap:30px;min-height:250px}
+.tile.w3{grid-column:span 3}.tile.w4{grid-column:span 4}.tile.w6{grid-column:span 6;min-height:0}
+.tile h3{font-size:23px;line-height:1.4}
+.tile p{margin:6px 0 0;color:var(--bs-secondary-color);font-size:16px;max-width:36em}
+.tile.ink{background:#1d1d1f;color:#f5f5f7}.tile.ink p{color:#b5b5ba}
+[data-bs-theme=dark] .tile.ink{background:#f5f5f7;color:#1d1d1f}[data-bs-theme=dark] .tile.ink p{color:#5c5c61}
+.tile .big{font-size:clamp(44px,6vw,68px);font-weight:600;line-height:1;letter-spacing:-.03em;color:var(--accent)}
+.pills{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pills span{background:var(--lift);border-radius:99px;padding:8px 18px;font-size:17px;font-weight:500}
+.pills span.on{background:var(--wine);color:#fff}
+.levels{display:grid;gap:8px}
+.levels span{border-radius:99px;padding:6px 18px;font-weight:500}
+.g{background:var(--g);color:var(--gt)}.b{background:var(--b);color:var(--bt)}.y{background:var(--y);color:var(--yt)}.r0{background:var(--r);color:var(--rt)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px}
+.cols div{background:var(--lift);border-radius:18px;padding:14px 18px}
+.cols b{display:block;font-size:26px;line-height:1.3;color:var(--accent)}
+.foot{margin:44px 0 0;text-align:center;font-size:14px;color:var(--bs-secondary-color)}
+
+/* ผลลัพธ์ */
+.head{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-end;justify-content:space-between;padding:clamp(32px,5vw,60px) 0 28px}
+.head h1{font-size:clamp(34px,5vw,54px);line-height:1.25;letter-spacing:-.02em}
+.sub{color:var(--bs-secondary-color);font-size:16px;overflow-wrap:anywhere}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin-bottom:20px}
+.stat{background:var(--tile);border-radius:22px;padding:18px 22px}
+.stat b{display:block;font-size:32px;line-height:1.3;letter-spacing:-.02em}
+.stat span{font-size:14px;color:var(--bs-secondary-color)}
+.stat.g{background:var(--g)}.stat.b{background:var(--b)}.stat.y{background:var(--y)}.stat.r{background:var(--r);color:var(--rt)}
+.stat.g span,.stat.b span,.stat.y span,.stat.r span{color:inherit}
+.alert{border:0;border-radius:18px;padding:13px 20px;margin:0 0 14px;overflow-wrap:anywhere}
+.warnbox{background:var(--y);color:var(--yt)}.errbox{background:var(--r);color:var(--rt);margin-top:20px}
+
+#nav{position:sticky;top:var(--top);z-index:10;display:flex;gap:8px;overflow-x:auto;padding:10px 0 14px;margin-bottom:6px;background:var(--bs-body-bg);scrollbar-width:none}
+#nav::-webkit-scrollbar{display:none}
+#nav a{flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:99px;background:var(--tile);color:var(--bs-body-color);text-decoration:none;font-weight:500}
+#nav a:hover{background:var(--wine);color:#fff}#nav a:hover small{color:inherit}
+#nav small{font-size:14px;font-weight:400;color:var(--bs-secondary-color)}
+#out{display:flex;flex-direction:column;gap:20px;min-width:0}
+.inv,.sheet,#out details{background:var(--tile);border-radius:28px;padding:clamp(20px,3vw,34px)}
+.shead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;margin-bottom:10px}
+.shead h2{font-size:26px}
+.num{font-size:44px;font-weight:600;line-height:1.2;letter-spacing:-.02em;color:var(--accent)}
+.num i{font:400 16px var(--font);letter-spacing:0;color:var(--bs-secondary-color);margin-right:10px}
+.tot{color:var(--bs-secondary-color);font-size:16px}.tot b{color:var(--bs-body-color)}
+.empty{text-align:center;padding:88px 20px;color:var(--bs-secondary-color);background:var(--tile);border-radius:28px;font-size:17px}
+#out summary{cursor:pointer;font-weight:500;font-size:17px}
+.table{--bs-table-bg:transparent;--bs-table-hover-bg:var(--lift);margin:0}
+.table>:not(caption)>*>*{padding:13px 10px}
+.table>thead th{font-weight:400;font-size:14px;color:var(--bs-secondary-color);white-space:nowrap}
+.table>tbody>tr:last-child>td{border-bottom:0}
+.table>tfoot td{border-top:1px solid var(--bs-body-color);border-bottom:0;font-weight:500}
+.right{text-align:right}
+.table td.code,.kd{color:var(--bs-secondary-color);font-size:14px;white-space:nowrap}
+.sz{display:inline-block;min-width:38px;text-align:center;border:1px solid var(--hair);border-radius:99px;padding:1px 11px;margin:1px 0;font-size:14px;white-space:nowrap}
+.sz small{font-size:1em;margin-left:4px;color:var(--bs-secondary-color)}
+.q{display:inline-block;min-width:30px;text-align:center;border-radius:99px;padding:1px 9px;font-weight:500}
+.q.many{background:var(--wine);color:#fff}
+
+.podium{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px}
+.pd{background:var(--tile);border-radius:28px;padding:28px;display:flex;flex-direction:column;justify-content:space-between;gap:28px;min-height:220px}
+.pd:first-child{grid-column:span 2;background:radial-gradient(120% 130% at 100% 0,#8d2a4b,#5b132b 70%);color:#fff}
+.pd>b{font-size:56px;line-height:1;letter-spacing:-.03em}.pd:first-child>b{font-size:84px}
+.pd div{font-weight:500;font-size:17px;overflow-wrap:anywhere}.pd:first-child div{font-size:23px}
+.pd p{margin:6px 0 0;font-weight:400;font-size:15px;color:var(--bs-secondary-color)}
+.pd p strong{color:var(--bs-body-color)}.pd:first-child p{color:#f3dfe6}.pd:first-child p strong{color:#fff}
+#s-top h2{font-size:26px;margin:32px 0 14px}
+#sales .table{min-width:1020px}
+#sales th,#sales td{text-align:center}
+#sales .nm{text-align:left;min-width:250px}
+#sales td.note{text-align:left;color:var(--bs-secondary-color);font-size:14px}
+.meter{height:4px;border-radius:9px;background:var(--hair);margin-top:8px;overflow:hidden}
+.meter i{display:block;height:100%;border-radius:9px;background:var(--accent)}
+body.drop::after{content:"วางไฟล์ได้เลย";position:fixed;inset:12px;z-index:50;border-radius:32px;display:grid;place-items:center;font:500 44px var(--font);background:var(--wine);color:#fff;opacity:.96;pointer-events:none}
+
+@media(max-width:860px){
+  .bento{gap:14px}.tile,.tile.w3,.tile.w4{grid-column:span 3;min-height:220px}.tile.w6{grid-column:span 6}
+  .podium{grid-template-columns:1fr 1fr}
+}
+@media(max-width:640px){
+  .stage{border-radius:26px;height:340px;margin-inline:-6px}
+  .screen{width:90%;border-width:7px}
+  .screen li{grid-template-columns:minmax(0,1fr) auto}.screen li .pz{display:none}
+  .stage>svg{height:92%}
+  .tile,.tile.w3,.tile.w4{grid-column:span 6;min-height:0;padding:26px}
+  .cols{grid-template-columns:1fr 1fr}
+  .tools,.tools input[type=search]{width:100%}.tools .btn,.tools .form-select{flex:1 1 auto}
+  .stats{grid-template-columns:1fr 1fr;gap:10px}.stat{padding:14px 18px}.stat b{font-size:26px}
+  .podium{grid-template-columns:1fr}.pd,.pd:first-child{grid-column:auto;min-height:0}
+  /* ใบตัดเบิกบนมือถือ: หนึ่งสินค้าเป็นหนึ่งก้อน ไม่ต้องเลื่อนข้าง */
+  .inv thead,.inv tfoot{display:none}
+  .inv tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;padding:16px 0;border-top:1px solid var(--hair);grid-template-areas:"name total" "size qty" "kind price" "code code"}
+  .inv tbody td{padding:0!important;border:0}
+  .inv td:nth-child(1){grid-area:code;white-space:normal}.inv td:nth-child(1) br{display:none}
+  .inv td:nth-child(1) span{margin-right:10px;display:inline-block}
+  .inv td:nth-child(2){grid-area:name;font-weight:500}.inv td:nth-child(3){grid-area:kind}.inv td:nth-child(4){grid-area:size}
+  .inv td:nth-child(5){grid-area:price;color:var(--bs-secondary-color)}.inv td:nth-child(5)::before{content:"ตัวละ "}
+  .inv td:nth-child(6){grid-area:qty}.inv td:nth-child(7){grid-area:total;font-weight:500}
+}
+@media print{.navbar,.tools,#nav{display:none!important}.inv{break-inside:avoid}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}html{scroll-behavior:auto!important}}
+</style>
+<script>
+/* ตั้งธีมก่อนวาดหน้า กันหน้าจอกะพริบ */
+{ const r = document.documentElement; let t = null; try { t = localStorage.getItem('inv-theme'); } catch (e) {}
+  t = t || r.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); r.dataset.bsTheme = t; }
+</script>
+</head>
+<body>
+<header class="navbar"><div class="container-xl">
+  <div class="nav" role="tablist" aria-label="เลือกเครื่องมือ">
+    <button class="nav-link active" role="tab" id="tab-slips" aria-controls="slips" aria-selected="true">SlipSplit</button>
+    <button class="nav-link" role="tab" id="tab-sales" aria-controls="sales" aria-selected="false" tabindex="-1">Sales Summary</button>
+  </div>
+  <button class="btn" id="theme" type="button" aria-label="สลับธีมสว่าง/มืด"></button>
+</div></header>
+
+<main class="container-xl">
+<section class="view" id="slips" role="tabpanel" aria-labelledby="tab-slips">
+  <div class="alert errbox" id="slip-err" role="alert" hidden></div>
+  <div id="slip-home">
+    <div class="hero">
+      <h1>ใบตัดเบิก<br>แยกให้ครบทุก INV</h1>
+      <p>วางไฟล์ Excel แล้วเห็นสินค้า ไซส์ ราคา และยอดรวมของแต่ละใบทันที</p>
+      <div class="cta"><button class="btn btn-wine" id="slip-pick" type="button">เลือกไฟล์ Excel</button><a href="#slip-format">ดูรูปแบบไฟล์ที่ใช้ได้</a></div>
+    </div>
+    <div class="stage" id="slip-zone">
+      <div class="screen" aria-hidden="true"><header><b>INV 101</b><span>9 ตัว · ฿12,010</span></header><ul><li><span>เดรสผ้าทวีต สีครีม</span><span class="pz"><span class=sz>S</span> <span class=sz>M</span> <span class=sz>L</span></span><b>4,170</b></li><li><span>เสื้อเบลาส์ผูกโบ</span><span class="pz"><span class=sz>M</span> <span class=sz>L</span></span><b>2,180</b></li><li><span>กระโปรงมิดี้ สีดำ</span><span class="pz"><span class=sz>XL</span></span><b>1,090</b></li><li><span>แจ็กเก็ตกระดุมทอง</span><span class="pz"><span class=sz>S</span></span><b>1,590</b></li><li><span>เดรสยาวลายดอก</span><span class="pz"><span class=sz>M</span> <span class=sz>XL</span></span><b>2,980</b></li></ul></div>
+      <span class="cap">ภาพตัวอย่าง</span>
+    </div>
+    <div class="bento">
+      <div class="tile w4"><div class="pills"><span>S</span><span>M</span><span>L</span><span>XL</span><span>2XL</span><span class="on">5 ตัว</span></div><div><h3>หลายไซส์ อยู่แถวเดียว</h3><p>สินค้าชื่อและราคาเดียวกันถูกรวมให้ พร้อมจำนวนของแต่ละไซส์</p></div></div>
+      <div class="tile ink"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14.5v2"/></svg><div><h3>ไฟล์อยู่กับคุณ</h3><p>อ่านในเบราว์เซอร์นี้เท่านั้น ไม่ได้อัปโหลดไปที่ไหน</p></div></div>
+      <div class="tile w3"><div class="pills"><span>inv 148 : 1</span><span>inv 164 : 1</span></div><div><h3>แถวเดียวหลาย INV ก็แยกได้</h3><p>จำนวนหลังเครื่องหมาย : จะไปอยู่ในใบที่ถูกต้องให้เอง</p></div></div>
+      <div class="tile w3"><div class="big">฿</div><div><h3>ยอดรวมทุกใบ</h3><p>เห็นทั้งจำนวนตัวและมูลค่า ของแต่ละ INV และของทั้งไฟล์</p></div></div>
+      <div class="tile w6" id="slip-format"><div><h3>รูปแบบไฟล์ที่ใช้ได้</h3><p>ไฟล์ .xlsx หรือ .xls โดยอ่านชีตแรก ตั้งแต่แถวที่ 7 ตามคอลัมน์เหล่านี้</p></div><div class="cols"><div><b>C</b>รหัสสินค้า</div><div><b>D</b>ชื่อสินค้า</div><div><b>E</b>ไซส์</div><div><b>F</b>จำนวนเบิก</div><div><b>G–I</b>ราคา</div><div><b>J…</b>เลข INV</div></div></div>
+    </div>
+    <p class="foot">ลากไฟล์มาวางตรงไหนของหน้านี้ก็ได้</p>
+  </div>
+  <input type="file" id="slip-file" accept=".xlsx,.xls" hidden>
+  <div id="slip-res" hidden>
+    <div class="head">
+      <div><h1>ใบตัดเบิก</h1><div class="sub" id="meta"></div></div>
+      <div class="tools" id="slip-tools" hidden>
+        <input class="form-control" type="search" id="q" placeholder="ค้นหารหัส / ชื่อสินค้า" aria-label="ค้นหารหัสหรือชื่อสินค้า">
+        <button class="btn btn-wine" id="slip-again" type="button">เปลี่ยนไฟล์</button>
       </div>
     </div>
-    <script id="sample" type="application/json">
-      {
-        "meta": { "sheet": "1512 ใบตัดเบิก Mega Bangna", "date": "08/07/2026" },
-        "rows": [
-          [
-            1413005366,
-            "Noah Midi Shirt Dress in Black with contrast piping",
-            "L",
-            1,
-            1590,
-            null,
-            null,
-            "inv 158"
-          ],
-          [
-            1413005367,
-            "Noah Midi Shirt Dress in Black with contrast piping",
-            "XL",
-            1,
-            1590,
-            null,
-            null,
-            "inv 118"
-          ],
-          [
-            1413000075,
-            "Lindsay dress pink",
-            "S",
-            1,
-            1190,
-            null,
-            null,
-            "INV 137"
-          ],
-          [1413000077, "Lindsay dress pink", "XL"],
-          [1413002047, "Vivetta Ruff Pleat Top in White", "L"],
-          [
-            1413002666,
-            "Celeste Collar Lace Trim Dress in Blue Toile Print",
-            "M"
-          ],
-          [
-            1413004756,
-            "Olivia Boucle Tweed Dress in RedWhite",
-            "M",
-            1,
-            1390,
-            null,
-            null,
-            "inv 118"
-          ],
-          [
-            1413004757,
-            "Olivia Boucle Tweed Dress in RedWhite",
-            "L",
-            1,
-            1390,
-            null,
-            null,
-            "inv 118"
-          ],
-          [
-            1413004758,
-            "Olivia Boucle Tweed Dress in RedWhite",
-            "XL",
-            1,
-            1390,
-            null,
-            null,
-            "inv 118"
-          ],
-          [
-            1413004759,
-            "Olivia Boucle Tweed Dress in RedWhite",
-            "2XL",
-            1,
-            1390,
-            null,
-            null,
-            "inv 118"
-          ],
-          [
-            1413004760,
-            "Olivia Boucle Tweed Dress in RedWhite",
-            "3XL",
-            1,
-            1390,
-            null,
-            null,
-            "inv 118"
-          ],
-          [1413005024, "Glacier Ruffle Bow Dress in White", "M"],
-          [
-            1413005508,
-            "Leslie Ruffle Ribbon Dress in Black Texture dot",
-            "L",
-            1,
-            1390,
-            null,
-            null,
-            "inv 148"
-          ],
-          [1413003254, "Jusella Midi Dress in White Floral Lace", "M"],
-          [
-            1413005358,
-            "Darcie Pinstripe Pleated Dress in Black",
-            "S",
-            2,
-            1490,
-            null,
-            null,
-            "inv 148"
-          ],
-          [
-            1413005359,
-            "Darcie Pinstripe Pleated Dress in Black",
-            "M",
-            2,
-            1490,
-            null,
-            null,
-            "inv 148"
-          ],
-          [
-            1413005360,
-            "Darcie Pinstripe Pleated Dress in Black",
-            "L",
-            1,
-            1490,
-            null,
-            null,
-            "inv 148"
-          ],
-          [
-            1413005549,
-            "Nyla Mini Shirt Dress in Black with contrast piping",
-            "M",
-            2,
-            1390,
-            null,
-            null,
-            "inv 148"
-          ],
-          [
-            1413005550,
-            "Nyla Mini Shirt Dress in Black with contrast piping",
-            "L",
-            2,
-            1390,
-            null,
-            null,
-            "inv 148 : 1",
-            "inv 164 : 1"
-          ],
-          [
-            1413005553,
-            "Serlyn Gold Button Tweed Jacket in Black",
-            "S",
-            2,
-            1590,
-            null,
-            null,
-            "inv 200 : 1",
-            "inv 148 : 1"
-          ],
-          [
-            1413005561,
-            "Lanisty Collar Shirt in Soft Apricot Floral Print",
-            "S",
-            2,
-            1090,
-            null,
-            null,
-            "inv 148"
-          ],
-          [
-            1413005562,
-            "Lanisty Collar Shirt in Soft Apricot Floral Print",
-            "M",
-            1,
-            1090,
-            null,
-            null,
-            "inv 148"
-          ],
-          [
-            1413005545,
-            "Dalton Bow Blouse in Dark Navy Star Print",
-            "S",
-            1,
-            1090,
-            null,
-            null,
-            "inv 158"
-          ],
-          [
-            1413005568,
-            "Dakota Dress in Black Violet Floral Print",
-            "L",
-            1,
-            1390,
-            null,
-            null,
-            "inv 158"
-          ],
-          [
-            1413002887,
-            "Lila Crop Shirt Top in White",
-            "M",
-            1,
-            1090,
-            null,
-            null,
-            "inv 158"
-          ],
-          [
-            1413005600,
-            "Chelsey Cheryl Button Jacket in Smoke",
-            "S",
-            1,
-            1490,
-            null,
-            null,
-            "inv 164"
-          ],
-          [
-            1413005602,
-            "Chelsey Cheryl Button Jacket in Smoke",
-            "L",
-            1,
-            1490,
-            null,
-            null,
-            "inv 164"
-          ],
-          [
-            1413005616,
-            "Liliana Midi Dress in Black Mini Floral Pastel Print",
-            "M",
-            2,
-            1590,
-            null,
-            null,
-            "inv 164"
-          ],
-          [
-            1413005488,
-            "Solane Midi Dress in White Blue Forest Print With Belt",
-            "L",
-            null,
-            1590
-          ],
-          [
-            1413005632,
-            "Loryn Button Lace Trim Midi Dress in Blue Stripe",
-            "S",
-            2,
-            1490,
-            null,
-            null,
-            "INV 174"
-          ],
-          [
-            1413005633,
-            "Loryn Button Lace Trim Midi Dress in Blue Stripe",
-            "M",
-            3,
-            1490,
-            null,
-            null,
-            "INV 174"
-          ],
-          [
-            1413005634,
-            "Loryn Button Lace Trim Midi Dress in Blue Stripe",
-            "L",
-            3,
-            1490,
-            null,
-            null,
-            "INV 174"
-          ],
-          [
-            1413005635,
-            "Loryn Button Lace Trim Midi Dress in Blue Stripe",
-            "XL",
-            2,
-            1490,
-            null,
-            null,
-            "INV 174"
-          ],
-          [
-            1413005698,
-            "Lindsay Dress in Cream Dandelion Butterfly Print",
-            "S",
-            1,
-            1190,
-            null,
-            null,
-            "inv 200"
-          ],
-          [
-            1413005699,
-            "Lindsay Dress in Cream Dandelion Butterfly Print",
-            "M",
-            1,
-            1190,
-            null,
-            null,
-            "INV 174"
-          ],
-          [
-            1413005700,
-            "Lindsay Dress in Cream Dandelion Butterfly Print",
-            "L",
-            1,
-            1190,
-            null,
-            null,
-            "inv 200"
-          ],
-          [
-            1413005627,
-            "Darlyn Contrast Collar Midi Dress in Black",
-            "S",
-            2,
-            1590,
-            null,
-            null,
-            "INV 174 : 1",
-            "INV 183 : 1"
-          ],
-          [
-            1413005630,
-            "Darlyn Contrast Collar Midi Dress in Black",
-            "XL",
-            1,
-            1590,
-            null,
-            null,
-            "INV 174"
-          ],
-          [
-            1413005628,
-            "Darlyn Contrast Collar Midi Dress in Black",
-            "M",
-            2,
-            1590,
-            null,
-            null,
-            "INV 209"
-          ],
-          [
-            1413005650,
-            "Hattie Gold Buttons Pleated Dress in Cream",
-            "L",
-            1,
-            1490,
-            null,
-            null,
-            "INV 174"
-          ],
-          [
-            1413003567,
-            "Allison Maxi Dress in Sky Blue Floral Print",
-            "XS",
-            1,
-            1490,
-            null,
-            null,
-            "INV 183"
-          ],
-          [
-            1413003570,
-            "Allison Maxi Dress in Sky Blue Floral Print",
-            "L",
-            2,
-            1490,
-            null,
-            null,
-            "INV 183"
-          ],
-          [
-            1413005677,
-            "Ambre Midi Skirt in White",
-            "2XL",
-            1,
-            1090,
-            null,
-            null,
-            "INV 183"
-          ],
-          [
-            1413005238,
-            "Ambre Midi Skirt in Black",
-            "XL",
-            2,
-            1090,
-            null,
-            null,
-            "INV 183"
-          ],
-          [
-            1413005239,
-            "Ambre Midi Skirt in Black",
-            "2XL",
-            1,
-            1090,
-            null,
-            null,
-            "INV 183"
-          ],
-          [
-            1413001694,
-            "Margaret Star Dress in Dark Navy",
-            "XL",
-            1,
-            1490,
-            null,
-            null,
-            "INV 183"
-          ],
-          [
-            1413005671,
-            "Timber Flutter Cape Mini Top in Black",
-            "L",
-            2,
-            1090,
-            null,
-            null,
-            "INV 183"
-          ],
-          [
-            1413005118,
-            "Juliette Buttons Dress in Black",
-            "XL",
-            1,
-            1390,
-            null,
-            null,
-            "inv 192"
-          ],
-          [
-            1413005119,
-            "Juliette Buttons Dress in Black",
-            "2XL",
-            1,
-            1390,
-            null,
-            null,
-            "inv 192"
-          ],
-          [
-            1413005730,
-            "Margaret Dress in Sky Blue Floral Print",
-            "S",
-            1,
-            1390,
-            null,
-            null,
-            "inv 192"
-          ],
-          [
-            1413005731,
-            "Margaret Dress in Sky Blue Floral Print",
-            "M",
-            1,
-            1390,
-            null,
-            null,
-            "inv 192"
-          ],
-          [
-            1413005753,
-            "Lalis Midi Floral Button Dress in Ivory Blue Butterfly Print",
-            "S",
-            2,
-            1490,
-            null,
-            null,
-            "inv 192"
-          ],
-          [
-            1413005754,
-            "Lalis Midi Floral Button Dress in Ivory Blue Butterfly Print",
-            "M",
-            2,
-            1490,
-            null,
-            null,
-            "inv 192 : 1",
-            "INV209 : 1"
-          ],
-          [
-            1413005755,
-            "Lalis Midi Floral Button Dress in Ivory Blue Butterfly Print",
-            "L",
-            2,
-            1490,
-            null,
-            null,
-            "inv 192 : 1",
-            "INV209 : 1"
-          ],
-          [
-            1413005756,
-            "Lalis Midi Floral Button Dress in Ivory Blue Butterfly Print",
-            "XL",
-            1,
-            1490,
-            null,
-            null,
-            "inv 192"
-          ],
-          [
-            1413005747,
-            "Julianne Lace Shirt in White Floral",
-            "L",
-            1,
-            1090,
-            null,
-            null,
-            "inv 192"
-          ],
-          [
-            1413005410,
-            "Allison Chiffon Sleeves Lace-trimmed Maxi Dress in Black",
-            "S"
-          ],
-          [1413005717, "Merci Pinstripe Midi Blazer Dress in Black", "XL"],
-          [
-            1413005658,
-            "Allison Maxi Dress in Pink Floral Print",
-            "S",
-            1,
-            1490,
-            null,
-            null,
-            "inv 192"
-          ],
-          [
-            1413004925,
-            "Ristie Ruffle Blouse in Black Texture Fabric",
-            "M",
-            1,
-            890,
-            null,
-            null,
-            "inv 192"
-          ],
-          [
-            1413005337,
-            "Lila Crop Shirt Top in Blue",
-            "M",
-            1,
-            1090,
-            null,
-            null,
-            "inv 192"
-          ],
-          [
-            1413005333,
-            "Michele Lace Collar Midi Dress in Black Petite Blossom Print",
-            "XL",
-            2,
-            1490,
-            null,
-            null,
-            "inv 193"
-          ],
-          [
-            1413005334,
-            "Michele Lace Collar Midi Dress in Black Petite Blossom Print",
-            "2XL",
-            1,
-            1490,
-            null,
-            null,
-            "inv 193"
-          ],
-          [
-            1413005582,
-            "Diana Puff Sleeves mini Ruffle Dress in Black",
-            "M",
-            1,
-            1290,
-            null,
-            null,
-            "inv 193"
-          ],
-          [1413005583, "Diana Puff Sleeves mini Ruffle Dress in Black", "L"],
-          [
-            1413005585,
-            "Diana Puff Sleeves mini Ruffle Dress in Black",
-            "3XL",
-            1,
-            1290,
-            null,
-            null,
-            "inv 193"
-          ],
-          [
-            1413005221,
-            "Lauren Shirt in White Black Stripe",
-            "S",
-            2,
-            890,
-            null,
-            null,
-            "inv 193"
-          ],
-          [
-            1413005447,
-            "Wonyoung Collar Lace Maxi Dress in Pink Lavender Floral Print",
-            "S"
-          ],
-          [
-            1413005509,
-            "Kenneth Tweed Dress in PinkBlush Harmony",
-            "S",
-            1,
-            1290,
-            null,
-            null,
-            "inv 193"
-          ],
-          [
-            1413005510,
-            "Kenneth Tweed Dress in PinkBlush Harmony",
-            "M",
-            2,
-            1290,
-            null,
-            null,
-            "inv 193"
-          ],
-          [
-            1413005766,
-            "Abby Bow Scallop Dress in White PInk",
-            "L",
-            2,
-            1490,
-            null,
-            null,
-            "inv 200"
-          ],
-          [
-            1413005741,
-            "Ballina Lace-trimmed Midi Dress in Pale Pink",
-            "M",
-            1,
-            1590,
-            null,
-            null,
-            "inv 200"
-          ],
-          [
-            1413005783,
-            "Diona Gold Bottons Blouse in Off-White Polka Dot",
-            "XL"
-          ],
-          [
-            1413005832,
-            "Juliette Buttons Dress in Red Wine",
-            "S",
-            1,
-            1390,
-            null,
-            null,
-            "INV209"
-          ],
-          [
-            1413005833,
-            "Juliette Buttons Dress in Red Wine",
-            "M",
-            2,
-            1390,
-            null,
-            null,
-            "INV209"
-          ],
-          [
-            1413005834,
-            "Juliette Buttons Dress in Red Wine",
-            "L",
-            1,
-            1390,
-            null,
-            null,
-            "INV209"
-          ],
-          [
-            1413005844,
-            "Allison Chiffon Sleeves Lace-trimmed Maxi Dress in Cloud Blue",
-            "L",
-            2,
-            1690,
-            null,
-            null,
-            "INV209"
-          ],
-          [
-            1413005848,
-            "Akari Lace Dress in Blush Pink Floral Embroidery",
-            "M",
-            1,
-            1590,
-            null,
-            null,
-            "INV209"
-          ],
-          [
-            1413005849,
-            "Akari Lace Dress in Blush Pink Floral Embroidery",
-            "L",
-            2,
-            1590,
-            null,
-            null,
-            "INV209"
-          ],
-          [
-            1413005851,
-            "Akari Lace Dress in Blush Pink Floral Embroidery",
-            "2XL",
-            1,
-            1590,
-            null,
-            null,
-            "INV209"
-          ],
-          [
-            1413005824,
-            "Lindsay Midi Dress in White Cherry Print",
-            "XL",
-            1,
-            1290,
-            null,
-            null,
-            "INV209"
-          ],
-          [
-            1413005825,
-            "Lindsay Midi Dress in White Cherry Print",
-            "2XL",
-            1,
-            1290,
-            null,
-            null,
-            "INV209"
-          ],
-          [
-            1413005839,
-            "Lindsay Dress in Red Floral Print",
-            "L",
-            1,
-            1190,
-            null,
-            null,
-            "INV209"
-          ],
-          [
-            1413005868,
-            "Cindy White Collar Lace Trim Dress in Green Tartan",
-            "S",
-            1,
-            1490,
-            null,
-            null,
-            "INV209"
-          ],
-          [
-            1413005869,
-            "Cindy White Collar Lace Trim Dress in Green Tartan",
-            "M",
-            2,
-            1490,
-            null,
-            null,
-            "INV209"
-          ],
-          [
-            1413005579,
-            "Alice Pleated Dress in Black Star Print",
-            "XL",
-            1,
-            1290,
-            null,
-            null,
-            "INV209"
-          ],
-          [null, null, null, 1, null, 1990, null, "inv 209"]
-        ]
-      }
-    </script>
-    <script>
-      var $ = function (s) {
-        return document.querySelector(s);
-      };
-      var S = { items: [], unsold: [], meta: {}, desc: true, q: "" };
-      function esc(s) {
-        return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
-          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
-        });
-      }
-      function baht(n) {
-        return n.toLocaleString("th-TH");
-      }
-      /* ประเภทจากชื่อสินค้า: Dress / Top / Skirt / Jacket (แจ็กเก็ต, แจกเกต) → Top */
-      function kind(name) {
-        var t = String(name || "");
-        if (/\bdress(es)?\b/i.test(t)) return "Dress";
-        if (/\btops?\b/i.test(t)) return "Top";
-        if (/\bskirts?\b/i.test(t)) return "Skirt";
-        if (/\bjackets?\b|แจ็กเก็ต|แจกเกต|แจ็คเก็ต/i.test(t)) return "Top";
-        return "";
-      }
-      /* rows: ค่าเริ่มจากคอลัมน์ C → [รหัส, ชื่อ, ไซส์, จำนวนเบิก, ราคา G, H, I, INV J, K, L, ...] */
-      function parse(rows) {
-        var map = {},
-          unsold = [];
-        rows.forEach(function (r) {
-          var code = r[0] == null ? "" : String(r[0]).trim(),
-            isCode = /^\d{6,}$/.test(code);
-          var price = null;
-          for (var i = 4; i <= 6; i++) {
-            if (typeof r[i] === "number") {
-              price = r[i];
-              break;
-            }
-          }
-          var invs = [];
-          for (var j = 7; j < r.length; j++) {
-            var m = /inv\s*(\d+)\s*(?::\s*(\d+))?/i.exec(
-              typeof r[j] === "string" ? r[j] : "",
-            );
-            if (m) invs.push([+m[1], m[2] ? +m[2] : null]);
-          }
-          /* ไม่มี ": N" → ใช้จำนวนคอลัมน์ F ทั้งหมด (ถ้ามี INV เดียว) */
-          var fq = typeof r[3] === "number" && r[3] > 0 ? r[3] : 1;
-          invs.forEach(function (v) {
-            if (v[1] == null) v[1] = invs.length === 1 ? fq : 1;
-          });
-          if (!invs.length) {
-            if (isCode)
-              unsold.push({
-                code: code,
-                name: r[1],
-                size: r[2],
-                f: r[3],
-                price: price,
-              });
-            return;
-          }
-          invs.forEach(function (v) {
-            /* สินค้าชื่อเดียวกัน ราคาเดียวกัน (ต่างไซส์/ต่างรหัส) → รวมเป็นแถวเดียว */
-            var box = map[v[0]] || (map[v[0]] = {}),
-              nm = String(r[1] || "").trim(),
-              sz = r[2] == null ? "" : String(r[2]).trim(),
-              k = (nm || code).toLowerCase() + "|" + price,
-              it =
-                box[k] ||
-                (box[k] = {
-                  codes: [],
-                  name: nm || "(ไม่มีชื่อ)",
-                  kind: kind(nm),
-                  sizes: [],
-                  sq: {},
-                  price: price || 0,
-                  qty: 0,
-                });
-            if (code && it.codes.indexOf(code) < 0) it.codes.push(code);
-            if (!(sz in it.sq)) {
-              it.sizes.push(sz);
-              it.sq[sz] = 0;
-            }
-            it.sq[sz] += v[1];
-            it.qty += v[1];
-          });
-        });
-        var items = Object.keys(map)
-          .map(Number)
-          .sort(function (a, b) {
-            return a - b;
-          })
-          .map(function (n) {
-            return {
-              inv: n,
-              rows: Object.keys(map[n]).map(function (k) {
-                var it = map[n][k];
-                it.code = it.codes.join(" ");
-                return it;
-              }),
-            };
-          });
-        return { items: items, unsold: unsold };
-      }
-      function render() {
-        var q = S.q.trim().toLowerCase(),
-          tq = 0,
-          ta = 0,
-          n = 0,
-          h = "",
-          nav = "";
-        S.items.forEach(function (g) {
-          var rows = g.rows.filter(function (x) {
-            return !q || (x.code + " " + x.name).toLowerCase().indexOf(q) > -1;
-          });
-          if (!rows.length) return;
-          rows.sort(function (a, b) {
-            return (
-              (S.desc ? b.price - a.price : a.price - b.price) ||
-              String(a.name).localeCompare(String(b.name))
-            );
-          });
-          var sq = 0,
-            sa = 0,
-            body = rows
-              .map(function (x) {
-                sq += x.qty;
-                sa += x.qty * x.price;
-                return (
-                  '<tr><td class="code">' +
-                  x.codes.map(esc).join("<br>") +
-                  "</td><td>" +
-                  esc(x.name) +
-                  '</td><td><span class="kd">' +
-                  (x.kind || "–") +
-                  '</span></td><td class="szs">' +
-                  x.sizes
-                    .map(function (z) {
-                      return (
-                        '<span class="sz">' +
-                        (esc(z) || "–") +
-                        (x.sizes.length > 1 || x.sq[z] > 1
-                          ? "<small>×" + x.sq[z] + "</small>"
-                          : "") +
-                        "</span>"
-                      );
-                    })
-                    .join(" ") +
-                  '</td><td class="r">' +
-                  baht(x.price) +
-                  '</td><td class="r"><span class="q' +
-                  (x.qty > 1 ? " many" : "") +
-                  '">' +
-                  x.qty +
-                  '</span></td><td class="r">' +
-                  baht(x.qty * x.price) +
-                  "</td></tr>"
-                );
-              })
-              .join("");
-          tq += sq;
-          ta += sa;
-          n++;
-          var hue = (g.inv * 47) % 360;
-          nav +=
-            '<a href="#inv' +
-            g.inv +
-            '" style="--h:' +
-            hue +
-            '">INV ' +
-            g.inv +
-            "<small>" +
-            sq +
-            "</small></a>";
-          h +=
-            '<section class="slip" id="inv' +
-            g.inv +
-            '" style="--h:' +
-            hue +
-            '"><div class="shead"><div class="num"><i>INV</i>' +
-            g.inv +
-            '</div><div class="tot"><b>' +
-            sq +
-            "</b> ตัว · <b>฿" +
-            baht(sa) +
-            '</b></div></div><div class="tw"><table><thead><tr><th>รหัสสินค้า</th><th>ชื่อสินค้า</th><th>ประเภท</th><th>ไซส์</th><th class="r">ราคา</th><th class="r">จำนวน</th><th class="r">รวม</th></tr></thead><tbody>' +
-            body +
-            '</tbody><tfoot><tr><td colspan="5">รวม INV ' +
-            g.inv +
-            '</td><td class="r">' +
-            sq +
-            '</td><td class="r">' +
-            baht(sa) +
-            "</td></tr></tfoot></table></div></section>";
-        });
-        if (!h)
-          h =
-            '<div class="empty">' +
-            (S.items.length
-              ? "ไม่พบสินค้าที่ตรงกับคำค้นหา"
-              : "ไม่พบข้อมูล INV ในไฟล์นี้ ตรวจว่าเลข INV อยู่ในคอลัมน์ J เป็นต้นไป") +
-            "</div>";
-        if (S.unsold.length && !q)
-          h +=
-            "<details><summary>สินค้าที่ยังไม่มี INV (" +
-            S.unsold.length +
-            ' รายการ)</summary><div class="tw"><table><tbody>' +
-            S.unsold
-              .map(function (x) {
-                return (
-                  '<tr><td class="code">' +
-                  esc(x.code) +
-                  "</td><td>" +
-                  esc(x.name) +
-                  '</td><td><span class="kd">' +
-                  (kind(x.name) || "–") +
-                  '</span></td><td><span class="sz">' +
-                  esc(x.size) +
-                  '</span></td><td class="r">' +
-                  (x.price ? baht(x.price) : "–") +
-                  "</td></tr>"
-                );
-              })
-              .join("") +
-            "</tbody></table></div></details>";
-        $("#out").innerHTML = h;
-        $("#nav").innerHTML = nav;
-        $("#stats").innerHTML =
-          '<div class="stat"><b>' +
-          n +
-          '</b><span>ใบ INV</span></div><div class="stat"><b>' +
-          tq +
-          '</b><span>จำนวนที่ตัดเบิก</span></div><div class="stat"><b>฿' +
-          baht(ta) +
-          "</b><span>มูลค่ารวม</span></div>";
-        $("#meta").textContent =
-          (S.meta.sheet || "") +
-          (S.meta.date ? " · วันที่ " + S.meta.date : "");
-      }
-      function load(d) {
-        var p = parse(d.rows);
-        S.items = p.items;
-        S.unsold = p.unsold;
-        S.meta = d.meta || {};
-        render();
-      }
-      function readFile(f) {
-        var rd = new FileReader();
-        rd.onload = function (e) {
-          try {
-            var wb = XLSX.read(e.target.result, {
-                type: "array",
-                cellDates: true,
-              }),
-              ws = wb.Sheets[wb.SheetNames[0]];
-            var all = XLSX.utils.sheet_to_json(ws, {
-              header: 1,
-              raw: true,
-              defval: null,
-            });
-            var d = all[0] && all[0][8],
-              date = "";
-            if (d instanceof Date)
-              date =
-                ("0" + d.getDate()).slice(-2) +
-                "/" +
-                ("0" + (d.getMonth() + 1)).slice(-2) +
-                "/" +
-                d.getFullYear();
-            load({
-              meta: { sheet: wb.SheetNames[0], date: date },
-              rows: all.slice(6).map(function (r) {
-                return r.slice(2);
-              }),
-            });
-          } catch (err) {
-            $("#out").innerHTML =
-              '<div class="empty">อ่านไฟล์ไม่ได้ ลองบันทึกเป็น .xlsx แล้วเลือกใหม่</div>';
-          }
-        };
-        rd.readAsArrayBuffer(f);
-      }
-      $("#file").addEventListener("change", function (e) {
-        if (e.target.files[0]) readFile(e.target.files[0]);
-      });
-      $("#up").addEventListener("keydown", function (e) {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          $("#file").click();
-        }
-      });
-      ["dragover", "dragleave", "drop"].forEach(function (t) {
-        document.addEventListener(t, function (e) {
-          e.preventDefault();
-          document.body.classList.toggle("drop", t === "dragover");
-          if (t === "drop" && e.dataTransfer.files[0])
-            readFile(e.dataTransfer.files[0]);
-        });
-      });
-      $("#q").addEventListener("input", function (e) {
-        S.q = e.target.value;
-        render();
-      });
-      function dark() {
-        var t = document.documentElement.dataset.theme;
-        return t
-          ? t === "dark"
-          : matchMedia("(prefers-color-scheme: dark)").matches;
-      }
-      function paintTheme() {
-        $("#theme").textContent = dark() ? "☀ ธีมสว่าง" : "☾ ธีมมืด";
-      }
-      $("#theme").addEventListener("click", function () {
-        document.documentElement.dataset.theme = dark() ? "light" : "dark";
-        try {
-          localStorage.setItem(
-            "inv-theme",
-            document.documentElement.dataset.theme,
-          );
-        } catch (e) {}
-        paintTheme();
-      });
-      try {
-        var t = localStorage.getItem("inv-theme");
-        if (t) document.documentElement.dataset.theme = t;
-      } catch (e) {}
-      paintTheme();
-      load(JSON.parse($("#sample").textContent));
-    </script>
-  </body>
+    <div class="stats" id="stats"></div>
+    <nav id="nav" aria-label="ข้ามไปยัง INV"></nav>
+    <div id="out"></div>
+  </div>
+</section>
+
+<section class="view" id="sales" role="tabpanel" aria-labelledby="tab-sales" hidden>
+  <div class="alert errbox" id="s-err" role="alert" hidden></div>
+  <input type="file" id="s-file" accept=".xlsx" hidden>
+  <div id="s-home">
+    <div class="hero">
+      <h1>ตัวไหนขายดี<br>รู้ได้ทันที</h1>
+      <p>วางไฟล์ Excel แล้วได้ยอดขายเรียงอันดับ แยกไซส์และราคา พร้อม Export กลับเป็น Excel</p>
+      <div class="cta"><button class="btn btn-wine" id="drop" type="button">เลือกไฟล์ Excel</button><a href="#sales-format">ดูรูปแบบไฟล์ที่ใช้ได้</a></div>
+    </div>
+    <div class="stage" id="sales-zone">
+      <svg viewBox="0 0 520 440" aria-hidden="true">
+        <path d="M-900 74h2300" stroke="#d8a9b8" stroke-width="5"/>
+        <path d="M20 74h480" stroke="#d8a9b8" stroke-width="5" stroke-linecap="round"/>
+        <g fill="none" stroke="#f0dbe2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path id="hk" d="M118 74c0-16 20-16 20 0 0 12-10 12-10 26l-46 28h92l-46-28"/><use href="#hk" x="132"/><use href="#hk" x="264"/></g>
+        <path d="M100 124c8 20 48 20 56 0l22 8-12 74 44 234H46l44-234-12-74z" fill="#fff"/>
+        <path d="M128 208 122 440H46l44-234z" fill="#eadde1"/><path d="M90 204h76l2 12H88z" fill="#171315"/>
+        <path d="M232 124c8 20 48 20 56 0l22 8-12 74 34 156H188l34-156-12-74z" fill="#d8879f"/>
+        <path d="M260 208l-6 154h-66l34-156z" fill="#c46f89"/><path d="M222 204h76l2 12h-80z" fill="#4d1025"/>
+        <path d="M364 124c8 20 48 20 56 0l22 8-12 74 24 84H330l24-84-12-74z" fill="#2b0a16"/>
+        <path d="M392 208l-4 82h-58l24-84z" fill="#1d060e"/><path d="M354 204h76l2 12h-80z" fill="#d8879f"/>
+      </svg>
+    </div>
+    <div class="bento">
+      <div class="tile"><div class="big">1 2 3</div><div><h3>ขายดีที่สุดอยู่บนสุด</h3><p>เรียงจากมากไปน้อย พร้อม 3 อันดับแรก</p></div></div>
+      <div class="tile"><div class="levels"><span class="g">3 ชิ้นขึ้นไป</span><span class="b">2 ชิ้น</span><span class="y">1 ชิ้น</span><span class="r0">ขายไม่ออก</span></div><div><h3>สีบอกระดับยอดขาย</h3></div></div>
+      <div class="tile ink"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14.5v2"/></svg><div><h3>ไฟล์อยู่กับคุณ</h3><p>อ่านในเบราว์เซอร์นี้เท่านั้น ไม่ได้อัปโหลดไปที่ไหน</p></div></div>
+      <div class="tile w3"><div class="pills"><span>S</span><span>M</span><span>L</span><span class="on">รวมเป็น 1 รายการ</span></div><div><h3>ชื่อซ้ำ รวมให้เอง</h3><p>ชื่อเดียวกันแต่คนละไซส์จะนับรวม และยังเห็นยอดแยกตามไซส์</p></div></div>
+      <div class="tile w3"><div class="big">.xlsx</div><div><h3>Export พร้อมใช้ต่อ</h3><p>ได้ไฟล์ Excel ที่จัดสี เส้นตาราง และสูตรรวมไว้แล้ว</p></div></div>
+      <div class="tile w6" id="sales-format"><div><h3>รูปแบบไฟล์ที่ใช้ได้</h3><p>ไฟล์ .xlsx โดยอ่านชีตที่ 2 (เลือกชีตอื่นได้ภายหลัง) ตามคอลัมน์เหล่านี้</p></div><div class="cols"><div><b>D</b>ชื่อสินค้า</div><div><b>E</b>ไซส์</div><div><b>G</b>จำนวนที่ขาย</div><div><b>I</b>ราคา</div></div></div>
+    </div>
+    <p class="foot">ลากไฟล์มาวางตรงไหนของหน้านี้ก็ได้</p>
+  </div>
+  <div id="s-res" hidden>
+    <div class="head">
+      <div><h1>สรุปยอดขาย</h1><div class="sub" id="s-meta"></div></div>
+      <div class="tools" id="s-tools" hidden>
+        <select class="form-select" id="s-sheet" aria-label="เลือกชีต"></select>
+        <input class="form-control" type="search" id="s-q" placeholder="ค้นหาชื่อสินค้า" aria-label="ค้นหาชื่อสินค้า">
+        <button class="btn btn-soft" id="s-again" type="button">เปลี่ยนไฟล์</button>
+        <button class="btn btn-wine" id="s-exp" type="button">Export เป็น Excel</button>
+      </div>
+    </div>
+    <div class="stats" id="s-stats"></div>
+    <div id="s-warn"></div>
+    <div id="s-top"><h2>ขายดีที่สุด</h2><div class="podium" id="s-podium"></div></div>
+    <div class="sheet">
+      <div class="shead"><h2>รายการทั้งหมด</h2><div class="tot" id="s-cnt"></div></div>
+      <div class="table-responsive"><table class="table table-hover"><thead id="s-th"></thead><tbody id="s-tb"></tbody></table></div>
+    </div>
+    <p class="foot">การค้นหาไม่มีผลกับไฟล์ที่ Export ซึ่งจะได้รายการทั้งหมดเสมอ</p>
+  </div>
+</section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+/* ---------- ใช้ร่วมกัน ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => typeof n === 'number' ? n.toLocaleString('en-US') : String(n);
+const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const read = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const show = (id, text) => { $(id).textContent = text || ''; $(id).hidden = !text; };
+
+async function openBook(file) {
+  if (!window.XLSX) throw new Error('โหลดตัวอ่าน Excel ไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วเปิดหน้านี้ใหม่');
+  try { return XLSX.read(await file.arrayBuffer(), {type: 'array'}); }
+  catch (e) { throw new Error('อ่านไฟล์ไม่ได้ ลองบันทึกเป็น .xlsx แล้วเลือกใหม่'); }
+}
+/* อ่านชีตเป็นแถว โดยให้ช่องแรกเป็นคอลัมน์ A แถว 1 เสมอ แม้ชีตเริ่มข้อมูลที่อื่น */
+function sheetRows(ws) {
+  if (!ws || !ws['!ref']) return [];
+  const range = XLSX.utils.decode_range(ws['!ref']);
+  range.s = {r: 0, c: 0};
+  return XLSX.utils.sheet_to_json(ws, {header: 1, raw: true, defval: null, blankrows: true, range});
+}
+
+/* ---------- SlipSplit ---------- */
+const S = {items: [], unsold: [], meta: {}, q: ''};
+
+/* ประเภทจากชื่อสินค้า: Dress / Top / Skirt / Jacket → Top */
+function kind(name) {
+  const t = String(name || '');
+  if (/\bdress(es)?\b/i.test(t)) return 'Dress';
+  if (/\btops?\b/i.test(t)) return 'Top';
+  if (/\bskirts?\b/i.test(t)) return 'Skirt';
+  if (/\bjackets?\b|แจ็กเก็ต|แจกเกต|แจ็คเก็ต/i.test(t)) return 'Top';
+  return '';
+}
+/* rows เริ่มจากคอลัมน์ C: [รหัส, ชื่อ, ไซส์, จำนวนเบิก, ราคา G, H, I, INV J, K, L, ...] */
+function parseSlips(rows) {
+  const map = {}, unsold = [];
+  rows.forEach(r => {
+    const code = r[0] == null ? '' : String(r[0]).trim();
+    const price = [r[4], r[5], r[6]].find(v => typeof v === 'number') ?? null;
+    const invs = [];
+    for (let j = 7; j < r.length; j++) {
+      const m = /inv\s*(\d+)\s*(?::\s*(\d+))?/i.exec(typeof r[j] === 'string' ? r[j] : '');
+      if (m) invs.push([+m[1], m[2] ? +m[2] : null]);
+    }
+    if (!invs.length) {
+      if (/^\d{6,}$/.test(code)) unsold.push({code, name: r[1], size: r[2], price});
+      return;
+    }
+    /* ไม่มี ": N" → ใช้จำนวนคอลัมน์ F ทั้งหมด (ถ้ามี INV เดียว) */
+    const fq = typeof r[3] === 'number' && r[3] > 0 ? r[3] : 1;
+    invs.forEach(v => { if (v[1] == null) v[1] = invs.length === 1 ? fq : 1; });
+    invs.forEach(([inv, n]) => {
+      /* ชื่อและราคาเดียวกัน (ต่างไซส์/ต่างรหัส) → รวมเป็นแถวเดียว */
+      const box = map[inv] || (map[inv] = {});
+      const nm = String(r[1] || '').trim(), sz = r[2] == null ? '' : String(r[2]).trim();
+      const k = (nm || code).toLowerCase() + '|' + price;
+      const it = box[k] || (box[k] = {codes: [], name: nm || '(ไม่มีชื่อ)', kind: kind(nm), sizes: [], sq: {}, price: price || 0, qty: 0});
+      if (code && !it.codes.includes(code)) it.codes.push(code);
+      if (!(sz in it.sq)) { it.sizes.push(sz); it.sq[sz] = 0; }
+      it.sq[sz] += n;
+      it.qty += n;
+    });
+  });
+  const items = Object.keys(map).map(Number).sort((a, b) => a - b).map(inv => ({inv, rows: Object.values(map[inv])}));
+  return {items, unsold};
+}
+function renderSlips() {
+  const q = S.q.trim().toLowerCase();
+  let tq = 0, ta = 0, n = 0, h = '', nav = '';
+  S.items.forEach(g => {
+    const rows = g.rows.filter(x => !q || (x.codes.join(' ') + ' ' + x.name).toLowerCase().includes(q))
+      .sort((a, b) => b.price - a.price || a.name.localeCompare(b.name));
+    if (!rows.length) return;
+    let sq = 0, sa = 0;
+    const body = rows.map(x => {
+      sq += x.qty; sa += x.qty * x.price;
+      const sizes = x.sizes.map(z => `<span class="sz">${esc(z) || '–'}${x.sizes.length > 1 || x.sq[z] > 1 ? `<small>×${x.sq[z]}</small>` : ''}</span>`).join(' ');
+      return `<tr><td class="code">${x.codes.map(c => `<span>${esc(c)}</span>`).join('<br>')}</td><td>${esc(x.name)}</td><td><span class="kd">${x.kind || '–'}</span></td><td>${sizes}</td><td class="right">${fmt(x.price)}</td><td class="right"><span class="q${x.qty > 1 ? ' many' : ''}">${x.qty}</span></td><td class="right">${fmt(x.qty * x.price)}</td></tr>`;
+    }).join('');
+    tq += sq; ta += sa; n++;
+    nav += `<a href="#inv${g.inv}"><span>${g.inv}</span><small>${sq}</small></a>`;
+    h += `<section class="inv" id="inv${g.inv}"><div class="shead"><div class="num"><i>INV</i>${g.inv}</div><div class="tot"><b>${sq}</b> ตัว · <b>฿${fmt(sa)}</b></div></div><div class="table-responsive"><table class="table table-hover"><thead><tr><th>รหัสสินค้า</th><th>ชื่อสินค้า</th><th>ประเภท</th><th>ไซส์</th><th class="right">ราคา</th><th class="right">จำนวน</th><th class="right">รวม</th></tr></thead><tbody>${body}</tbody><tfoot><tr><td colspan="5">รวม INV ${g.inv}</td><td class="right">${sq}</td><td class="right">${fmt(sa)}</td></tr></tfoot></table></div></section>`;
+  });
+  if (!h) h = `<div class="empty">${S.items.length ? 'ไม่พบสินค้าที่ตรงกับคำค้นหา' : 'ไม่พบข้อมูล INV ในไฟล์นี้ ตรวจว่าเลข INV อยู่ในคอลัมน์ J เป็นต้นไป'}</div>`;
+  if (S.unsold.length && !q) h += `<details><summary>สินค้าที่ยังไม่มี INV (${S.unsold.length} รายการ)</summary><div class="table-responsive"><table class="table table-hover"><tbody>${S.unsold.map(x => `<tr><td class="code">${esc(x.code)}</td><td>${esc(x.name)}</td><td><span class="kd">${kind(x.name) || '–'}</span></td><td><span class="sz">${esc(x.size)}</span></td><td class="right">${x.price ? fmt(x.price) : '–'}</td></tr>`).join('')}</tbody></table></div></details>`;
+  $('out').innerHTML = h;
+  $('nav').innerHTML = nav;
+  $('stats').innerHTML = [[n, 'ใบ INV'], [fmt(tq), 'จำนวนที่ตัดเบิก'], ['฿' + fmt(ta), 'มูลค่ารวม']].map(([a, b]) => `<div class="stat"><b>${a}</b><span>${b}</span></div>`).join('');
+  $('meta').textContent = (S.meta.sheet || '') + (S.meta.date ? ' · วันที่ ' + S.meta.date : '');
+}
+function loadSlips(d) {
+  Object.assign(S, parseSlips(d.rows), {meta: d.meta || {}, q: ''});
+  $('q').value = '';
+  $('slip-home').hidden = true; $('slip-res').hidden = false; $('slip-tools').hidden = false;
+  renderSlips();
+}
+async function slipFile(f) {
+  show('slip-err', '');
+  try {
+    const wb = await openBook(f), name = wb.SheetNames[0], all = sheetRows(wb.Sheets[name]);
+    const d = all[0] && all[0][8], p = typeof d === 'number' ? XLSX.SSF.parse_date_code(d) : null; /* วันที่อยู่ช่อง I1 */
+    const two = x => String(x).padStart(2, '0');
+    loadSlips({meta: {sheet: name, date: p && d > 20000 ? `${two(p.d)}/${two(p.m)}/${p.y}` : typeof d === 'string' ? d.trim() : ''}, rows: all.slice(6).map(r => r.slice(2))});
+  } catch (e) { show('slip-err', e.message); }
+}
+
+/* ---------- Sales Summary ---------- */
+const SIZES = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', 'Freesize'];
+const SMAP = {XS:'XS', S:'S', M:'M', L:'L', XL:'XL', '2XL':'2XL', XXL:'2XL', '3XL':'3XL', XXXL:'3XL', FREESIZE:'Freesize', FREE:'Freesize', F:'Freesize'};
+const A = {book: null, file: '', data: null};
+const tier = n => n >= 3 ? 'g' : n >= 2 ? 'b' : n >= 1 ? 'y' : 'r';
+const numOr = (v, other) => {
+  if (typeof v === 'number') return v;
+  const s = String(v ?? '').replace(/,/g, '').trim();
+  return s !== '' && Number.isFinite(+s) ? +s : other;
+};
+const sizeNote = (e, x = '', gap = ' ') => SIZES.filter(s => e.sizes[s]).map(s => s + x + e.sizes[s]).join(gap);
+
+/* คอลัมน์ D ชื่อ, E ไซส์, G จำนวนที่ขาย, I ราคา */
+function parseSales(rows) {
+  const map = new Map(), bad = {};
+  let merged = 0;
+  rows.forEach(r => {
+    const name = String(r[3] ?? '').replace(/\s+/g, ' ').trim(), size = String(r[4] || '').replace(/\s+/g, '');
+    if (!name || !size || size === 'ไซส์' || name.startsWith('ชื่อสินค้า')) return;
+    const key = name.toLowerCase();
+    let e = map.get(key);
+    if (e) merged++; else map.set(key, e = {name, sizes: {}, total: 0, prices: []});
+    const sold = numOr(r[6], 0), price = numOr(r[8], String(r[8] ?? '').trim() || null);
+    if (price !== null && !e.prices.includes(price)) e.prices.push(price);
+    const sz = SMAP[size.toUpperCase()];
+    if (!sz) { bad[size] = (bad[size] || 0) + sold; return; }
+    if (sold) { e.sizes[sz] = (e.sizes[sz] || 0) + sold; e.total += sold; }
+  });
+  const items = [...map.values()].sort((a, b) => b.total - a.total);
+  return {items, merged, bad, many: items.filter(e => e.prices.length > 2).map(e => e.name)};
+}
+function useSheet(name) {
+  A.data = parseSales(sheetRows(A.book.Sheets[name]));
+  A.sheet = name;
+  renderSales();
+}
+async function salesFile(f) {
+  show('s-err', '');
+  if (!/\.xlsx$/i.test(f.name)) return show('s-err', 'รองรับเฉพาะไฟล์ .xlsx');
+  $('s-meta').textContent = 'กำลังอ่านไฟล์…';
+  try {
+    A.book = await openBook(f);
+    A.file = f.name;
+    const names = A.book.SheetNames;
+    $('s-sheet').innerHTML = names.map(n => `<option>${esc(n)}</option>`).join('');
+    $('s-sheet').selectedIndex = names.length > 1 ? 1 : 0;
+    $('s-q').value = '';
+    useSheet(names[names.length > 1 ? 1 : 0]);
+  } catch (e) { show('s-err', e.message); salesMeta(); }
+}
+function salesMeta() {
+  $('s-meta').textContent = A.data ? `${A.file} · ชีต ${A.sheet}` : 'รวมชื่อสินค้าที่ซ้ำ เรียงจากขายดีที่สุด พร้อมไซส์และราคา';
+}
+function renderSales() {
+  const {items, merged, bad, many} = A.data, t = {g: 0, b: 0, y: 0, r: 0};
+  let sold = 0;
+  items.forEach(e => { t[tier(e.total)]++; sold += e.total; });
+  $('s-home').hidden = true; $('s-res').hidden = false; $('s-tools').hidden = false;
+  salesMeta();
+  $('s-exp').disabled = !items.length;
+  $('s-stats').innerHTML = [['SKU ไม่ซ้ำ', items.length, ''], ['ยอดขายรวม (ชิ้น)', sold, ''], ['ขายได้ 3 ชิ้นขึ้นไป', t.g, 'g'], ['ขายได้ 2 ชิ้น', t.b, 'b'], ['ขายได้ 1 ชิ้น', t.y, 'y'], ['ขายไม่ออก', t.r, 'r'], ['ชื่อซ้ำที่รวมแล้ว', merged, '']]
+    .map(([a, b, c]) => `<div class="stat ${c}"><b>${fmt(b)}</b><span>${a}</span></div>`).join('');
+  const warn = [];
+  if (Object.keys(bad).length) warn.push('ไซส์ที่ไม่รู้จัก (ไม่ได้นับ): ' + Object.keys(bad).join(', '));
+  if (many.length) warn.push('มีสินค้าที่ราคาต่างกันเกิน 2 ราคา (ใส่เฉพาะ 2 ราคาแรก): ' + many.slice(0, 3).join(', ') + (many.length > 3 ? ` และอีก ${many.length - 3} รายการ` : ''));
+  $('s-warn').innerHTML = warn.map(w => `<div class="alert warnbox">${esc(w)}</div>`).join('');
+  const top = items.filter(e => e.total > 0).slice(0, 3);
+  $('s-top').hidden = !top.length;
+  $('s-podium').innerHTML = top.map((e, i) => `<div class="pd"><b>${i + 1}</b><div>${esc(e.name)}<p><strong>${fmt(e.total)} ชิ้น</strong> · ${sizeNote(e, '×', '  ')}${e.prices.length ? ' · ฿' + esc(fmt(e.prices[0])) : ''}</p></div></div>`).join('');
+  $('s-th').innerHTML = '<tr><th>#</th><th class="nm">ชื่อชุด</th><th>รวมขาย</th>' + SIZES.map(s => `<th>${s}</th>`).join('') + '<th>ราคา 1</th><th>ราคา 2</th><th>หมายเหตุ</th></tr>';
+  salesRows();
+}
+function salesRows() {
+  const q = $('s-q').value.trim().toLowerCase(), {items} = A.data, max = Math.max(1, items[0]?.total || 0);
+  let n = 0;
+  const h = items.map((e, i) => {
+    if (q && !e.name.toLowerCase().includes(q)) return '';
+    n++;
+    const k = tier(e.total);
+    return `<tr><td class="code">${i + 1}</td><td class="nm">${esc(e.name)}<div class="meter"><i style="width:${Math.max(0, e.total / max * 100)}%"></i></div></td><td><span class="q ${k === 'r' ? 'r0' : k}">${fmt(e.total)}</span></td>`
+      + SIZES.map(s => `<td>${e.sizes[s] ? `<span class="sz">${fmt(e.sizes[s])}</span>` : ''}</td>`).join('')
+      + [0, 1].map(j => `<td>${e.prices[j] != null ? esc(fmt(e.prices[j])) : ''}</td>`).join('') + `<td class="note">${sizeNote(e)}</td></tr>`;
+  }).join('');
+  $('s-tb').innerHTML = h || `<tr><td colspan="14">${items.length ? 'ไม่พบสินค้าที่ตรงกับคำค้นหา' : 'ไม่พบข้อมูลขายในชีตนี้ ลองเลือกชีตอื่นด้านบน'}</td></tr>`;
+  $('s-cnt').innerHTML = `<b>${n}</b> จาก ${items.length} รายการ`;
+}
+
+/* สร้างไฟล์ Excel หน้าตาเดียวกับโปรแกรมเดิม */
+let excelLib;
+const loadExcelJS = () => excelLib ||= new Promise((ok, no) => {
+  const s = document.createElement('script');
+  s.src = 'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';
+  s.onload = () => ok(window.ExcelJS);
+  s.onerror = () => { excelLib = null; no(new Error('โหลดตัวสร้าง Excel ไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่')); };
+  document.head.append(s);
+});
+async function buildWorkbook(items) {
+  const ExcelJS = await loadExcelJS(), wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('สรุปยอดขาย', {views: [{state: 'frozen', ySplit: 4, topLeftCell: 'A5'}]});
+  const T = {g: 'FFD9EAD3', b: 'FFCFE2F3', y: 'FFFFF2CC', r: 'FFF4CCCC'}, thin = {style: 'thin'};
+  const border = {top: thin, left: thin, bottom: thin, right: thin};
+  const fill = argb => ({type: 'pattern', pattern: 'solid', fgColor: {argb}});
+  const put = (addr, v, color, bold = false) => {
+    const c = ws.getCell(addr);
+    c.value = v; c.font = {name: 'Arial', size: 10, bold}; c.border = border;
+    c.alignment = {horizontal: 'center', vertical: 'middle', wrapText: true};
+    if (color) c.fill = fill(color);
+  };
+  [11, 46.13, 14, ...SIZES.map(() => 9.001) /* ExcelJS ข้ามค่า 9 พอดี */, 10, 10, 26].forEach((w, i) => ws.getColumn(i + 1).width = w);
+  put('B2', 'SKU ที่ขายดี ตั้งแต่ 3 ขึ้นไป', T.g); put('C2', 'จำนวน\nSKU ที่ขายได้ 2', T.b);
+  put('A3', 'ทั้งหมด'); put('B3', 'จำนวน\nSKU ที่ขายได้ 1', T.y); put('C3', 'จำนวน SKU ที่ขายไม่ออก', T.r);
+  ws.mergeCells('D3:K3');
+  put('D3', 'หมายเหตุ\nSize', 'FFFFFFFF'); put('L3', 'ราคา 1'); put('M3', 'ราคา 2'); put('N3', 'หมายเหตุ');
+  ws.getRow(2).height = ws.getRow(3).height = 30;
+  ['จำนวน SKU', 'ชื่อชุด', 'รวมจำนวนที่ขาย', ...SIZES].forEach((h, i) => put(ws.getCell(4, i + 1).address, h, i > 2 ? T.y : null, true));
+  items.forEach((e, i) => {
+    const r = 5 + i, k = T[tier(e.total)];
+    const vals = [i + 1, e.name, {formula: `SUM(D${r}:K${r})`, result: e.total}, ...SIZES.map(s => e.sizes[s] || null), e.prices[0] ?? null, e.prices[1] ?? null, sizeNote(e)];
+    vals.forEach((v, j) => {
+      const c = ws.getCell(r, j + 1);
+      c.value = v; c.font = {name: 'Arial', size: 10}; c.border = border;
+      c.alignment = j === 1 ? {vertical: 'middle', wrapText: true} : {horizontal: 'center', vertical: 'middle'};
+      if (j === 1 || j === 2) c.fill = fill(k);
+      if (j === 11 || j === 12) c.numFmt = '#,##0';
+    });
+  });
+  return new Blob([await wb.xlsx.writeBuffer()], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+async function saveFile(filename, data) {
+  if (window.claude?.use) {
+    const d = await window.claude.use('downloads');
+    if (!d) throw new Error('หน้านี้ยังดาวน์โหลดไฟล์ไม่ได้ในมุมมองนี้ ลองเปิดเว็บเต็มหน้าบน claude.ai');
+    try { await d.save({filename, data}); }
+    catch (e) { if (!/declin|cancel|denied/i.test(`${e.code} ${e.message}`)) throw new Error('บันทึกไฟล์ไม่สำเร็จ ลองกด Export อีกครั้ง'); }
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(data); a.download = filename;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+$('s-exp').onclick = async () => {
+  const b = $('s-exp');
+  b.disabled = true; b.textContent = 'กำลังสร้างไฟล์…'; show('s-err', '');
+  try { await saveFile(A.file.replace(/\.xlsx$/i, '') + '_สรุปยอดขาย.xlsx', await buildWorkbook(A.data.items)); }
+  catch (e) { show('s-err', e.message); }
+  b.disabled = false; b.textContent = 'Export เป็น Excel';
+};
+
+/* ---------- แท็บ ธีม และการวางไฟล์ ---------- */
+let tab = 'slips';
+function setTab(t) {
+  tab = t;
+  ['slips', 'sales'].forEach(x => {
+    $(x).hidden = x !== t;
+    $('tab-' + x).setAttribute('aria-selected', x === t);
+    $('tab-' + x).classList.toggle('active', x === t);
+    $('tab-' + x).tabIndex = x === t ? 0 : -1;
+  });
+  save('tools-tab', t);
+}
+['slips', 'sales'].forEach(x => {
+  $('tab-' + x).onclick = () => { setTab(x); scrollTo({top: 0, behavior: 'instant'}); };
+  $('tab-' + x).onkeydown = e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const o = x === 'slips' ? 'sales' : 'slips';
+    setTab(o); $('tab-' + o).focus();
+  };
+});
+/* ลิงก์ตรง: #sales, #slips, #inv158 */
+function route() {
+  const h = location.hash.slice(1);
+  if (h === 'sales' || h === 'slips') setTab(h);
+  else if (/^inv\d+$/.test(h)) { setTab('slips'); $(h)?.scrollIntoView(); }
+}
+
+const root = document.documentElement;
+const dark = () => root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+const icon = d => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const paintTheme = () => {
+  root.dataset.bsTheme = dark() ? 'dark' : 'light';
+  $('theme').innerHTML = icon(dark() ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>' : '<path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/>');
+};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintTheme);
+$('theme').onclick = () => { root.dataset.theme = dark() ? 'light' : 'dark'; save('inv-theme', root.dataset.theme); };
+new MutationObserver(paintTheme).observe(root, {attributes: true, attributeFilter: ['data-theme']});
+if (read('inv-theme')) root.dataset.theme = read('inv-theme');
+paintTheme();
+
+const picker = (btn, input, use) => {
+  $(btn).onclick = () => $(input).click();
+  $(input).onchange = e => { const f = e.target.files[0]; if (f) use(f); e.target.value = ''; };
+};
+picker('slip-pick', 'slip-file', slipFile);
+picker('drop', 's-file', salesFile);
+$('slip-zone').onclick = e => { if (e.target.id !== 'slip-pick') $('slip-file').click(); };
+$('sales-zone').onclick = e => { if (e.target.id !== 'drop') $('s-file').click(); };
+$('slip-again').onclick = () => $('slip-file').click();
+$('s-again').onclick = () => $('s-file').click();
+$('s-sheet').onchange = e => useSheet(e.target.value);
+$('s-q').oninput = salesRows;
+$('q').oninput = e => { S.q = e.target.value; renderSlips(); };
+/* ไฟล์ที่ลากมาวางเข้าเครื่องมือของแท็บที่เปิดอยู่ */
+['dragover', 'dragleave', 'drop'].forEach(t => document.addEventListener(t, e => {
+  e.preventDefault();
+  document.body.classList.toggle('drop', t === 'dragover');
+  const f = t === 'drop' && e.dataTransfer.files[0];
+  if (f) (tab === 'slips' ? slipFile : salesFile)(f);
+}));
+
+if (read('tools-tab') === 'sales') setTab('sales');
+addEventListener('hashchange', route);
+route();
+}
+</script>
+</body>
 </html>
